@@ -10,11 +10,13 @@ import {
   RotateCcw,
   Smartphone,
   Star,
+  Upload,
   X,
 } from "lucide-react";
+import { evaluateNextQuestionIndex } from "@/lib/logic";
 import { getQuestionDefinition } from "@/lib/question-registry";
 import { getFontFamilyCss } from "@/lib/theme";
-import type { AnswerValue, FormDetail, Question } from "@/lib/types";
+import type { AnswerValue, FormDetail, Question, UploadedFileMeta } from "@/lib/types";
 
 interface BuilderPreviewModalProps {
   open: boolean;
@@ -31,12 +33,14 @@ export function BuilderPreviewModal({
 }: BuilderPreviewModalProps): React.ReactElement | null {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [step, setStep] = useState<number>(0); // -1 welcome, 0..N-1 questions, N thankyou
+  const [history, setHistory] = useState<number[]>([]);
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setStep(form.welcome_screen.enabled ? -1 : 0);
+      setHistory([]);
       setAnswers({});
       setError(null);
     }
@@ -74,17 +78,30 @@ export function BuilderPreviewModal({
 
   const goNext = () => {
     if (isWelcome) {
+      setHistory([]);
       setStep(0);
       setError(null);
       return;
     }
-    if (!validateCurrent()) return;
+    if (!validateCurrent() || !currentQuestion) return;
     setError(null);
-    setStep((s) => Math.min(total, s + 1));
+    const nextTarget = evaluateNextQuestionIndex(questions, step, answers[currentQuestion.id]);
+    if (nextTarget === "ending") {
+      setStep(total);
+    } else {
+      setHistory((prev) => [...prev, step]);
+      setStep(nextTarget);
+    }
   };
 
   const goBack = () => {
     setError(null);
+    if (history.length > 0) {
+      const prevStep = history[history.length - 1];
+      setHistory((prev) => prev.slice(0, -1));
+      setStep(prevStep);
+      return;
+    }
     const minStep = welcome_screen.enabled ? -1 : 0;
     setStep((s) => Math.max(minStep, s - 1));
   };
@@ -139,6 +156,7 @@ export function BuilderPreviewModal({
             type="button"
             onClick={() => {
               setStep(welcome_screen.enabled ? -1 : 0);
+              setHistory([]);
               setAnswers({});
               setError(null);
             }}
@@ -218,6 +236,7 @@ export function BuilderPreviewModal({
                       type="button"
                       onClick={() => {
                         setStep(welcome_screen.enabled ? -1 : 0);
+                        setHistory([]);
                         setAnswers({});
                       }}
                       className="rounded-control px-5 py-2.5 text-[14px] font-medium"
@@ -450,6 +469,56 @@ function PreviewInput({
             </button>
           );
         })}
+      </div>
+    );
+  }
+
+  if (question.type === "file_upload") {
+    const fileMeta =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as UploadedFileMeta)
+        : null;
+    const maxMb = question.settings.max_file_size_mb ?? 10;
+    const exts = question.settings.allowed_extensions ?? ["pdf", "png", "jpg", "jpeg", "doc", "docx", "txt"];
+
+    return (
+      <div className="space-y-2.5">
+        {fileMeta ? (
+          <div className="flex items-center justify-between gap-2 rounded-control border border-current/30 px-3 py-2.5 text-[13px]">
+            <span className="truncate font-medium">{fileMeta.filename}</span>
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              className="p-1 opacity-70 hover:opacity-100"
+              aria-label="Remove file"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <label className="block rounded-card border-2 border-dashed border-current/30 p-6 text-center cursor-pointer hover:border-current/50 transition-colors">
+            <Upload className="h-5 w-5 mx-auto mb-1.5 opacity-75" />
+            <span className="block text-[13px] font-medium">Choose a file</span>
+            <span className="block text-[11px] opacity-60 mt-1">
+              Max {maxMb} MB · {exts.map((e) => `.${e}`).join(", ")}
+            </span>
+            <input
+              type="file"
+              accept={exts.map((e) => `.${e}`).join(",")}
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                onChange({
+                  file_id: `preview-${Date.now()}`,
+                  filename: file.name,
+                  size_bytes: file.size,
+                  content_type: file.type || "application/octet-stream",
+                });
+              }}
+            />
+          </label>
+        )}
       </div>
     );
   }

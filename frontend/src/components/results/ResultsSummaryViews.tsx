@@ -5,11 +5,13 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
+  Download,
   Eye,
   PlayCircle,
   Star,
   TrendingUp,
 } from "lucide-react";
+import { api } from "@/lib/api";
 import { getQuestionDefinition } from "@/lib/question-registry";
 import type { QuestionBreakdown, ResultsSummary } from "@/lib/types";
 
@@ -102,7 +104,86 @@ export function FormPerformanceTab({
           })}
         </div>
       </section>
+
+      <QuestionDropoffCard summary={summary} />
     </div>
+  );
+}
+
+function QuestionDropoffCard({
+  summary,
+}: {
+  summary: ResultsSummary;
+}): React.ReactElement {
+  const activeQuestions = summary.questions.filter((q) => !q.deleted);
+  const denominator = Math.max(
+    1,
+    summary.starts,
+    ...activeQuestions.map((q) => q.answered_count)
+  );
+
+  return (
+    <section className="rounded-card border border-borderSubtle bg-surface p-5 shadow-soft space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-[15px] font-semibold text-ink">Question drop-off</h2>
+          <p className="text-[12px] text-ink-muted">
+            Responses reaching and answering each question (including partial sessions).
+          </p>
+        </div>
+        <span className="text-[12px] text-ink-muted tabular-nums">
+          {summary.starts.toLocaleString()} starts
+        </span>
+      </div>
+
+      {activeQuestions.length === 0 ? (
+        <p className="text-[13px] text-ink-muted py-2">
+          Add questions to this form to track per-question drop-off.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {activeQuestions.map((q, idx) => {
+            const answered = q.answered_count ?? 0;
+            const widthPct = Math.round((answered / denominator) * 100);
+            const startPct = summary.starts > 0 ? Math.round((answered / summary.starts) * 100) : 0;
+            const prevCount = idx === 0 ? summary.starts : activeQuestions[idx - 1].answered_count ?? 0;
+            const dropped = prevCount > answered ? prevCount - answered : 0;
+            const def = getQuestionDefinition(q.type);
+
+            return (
+              <div key={q.question_id} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-3 text-[13px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-semibold text-ink-muted tabular-nums shrink-0">
+                      Q{idx + 1}
+                    </span>
+                    <span className="font-medium text-ink truncate">{q.title}</span>
+                    <span className="hidden sm:inline text-[11px] text-ink-subtle shrink-0">
+                      {def.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 text-[12px] tabular-nums">
+                    {dropped > 0 ? (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        -{dropped} drop-off
+                      </span>
+                    ) : null}
+                    <span className="font-medium text-ink">{answered.toLocaleString()}</span>
+                    <span className="text-ink-muted">({startPct}%)</span>
+                  </div>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-appBg overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300 bg-[#4A77A8]"
+                    style={{ width: `${widthPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -125,7 +206,12 @@ export function ResponseSummaryTab({
   return (
     <div className="space-y-4">
       {summary.questions.map((q, idx) => (
-        <QuestionBreakdownCard key={q.question_id} breakdown={q} index={idx} />
+        <QuestionBreakdownCard
+          key={q.question_id}
+          breakdown={q}
+          index={idx}
+          summaryFormId={summary.form_id}
+        />
       ))}
     </div>
   );
@@ -134,9 +220,11 @@ export function ResponseSummaryTab({
 function QuestionBreakdownCard({
   breakdown,
   index,
+  summaryFormId,
 }: {
   breakdown: QuestionBreakdown;
   index: number;
+  summaryFormId: string;
 }): React.ReactElement {
   const def = getQuestionDefinition(breakdown.type);
   const Icon = def.icon;
@@ -243,14 +331,32 @@ function QuestionBreakdownCard({
       ) : (
         <div className="divide-y divide-borderSubtle rounded-control border border-borderSubtle">
           {(breakdown.stats.latest_answers ?? []).map((item, i) => (
-            <div key={`${item.submitted_at}-${i}`} className="px-3.5 py-2.5 flex items-start justify-between gap-4">
+            <div key={`${item.submitted_at}-${i}`} className="px-3.5 py-2.5 flex items-center justify-between gap-4">
               <p className="text-[13px] text-ink whitespace-pre-wrap break-words">{item.value}</p>
-              <span className="text-[11px] text-ink-subtle shrink-0">
-                {new Date(item.submitted_at).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                {breakdown.type === "file_upload" && item.file_id ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void api.results.downloadFile(
+                        summaryFormId,
+                        item.file_id as string,
+                        item.value
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-control border border-borderSubtle bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:bg-appBg transition-colors"
+                  >
+                    <Download className="h-3 w-3" />
+                    Download
+                  </button>
+                ) : null}
+                <span className="text-[11px] text-ink-subtle">
+                  {new Date(item.submitted_at).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </span>
+              </div>
             </div>
           ))}
         </div>

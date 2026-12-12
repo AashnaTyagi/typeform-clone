@@ -31,6 +31,7 @@ import { getQuestionDefinition } from "@/lib/question-registry";
 import type {
   FormDetail,
   FormSettingsConfig,
+  LogicRule,
   Question,
   QuestionOption,
   QuestionSettings,
@@ -139,6 +140,7 @@ export default function FormBuilderPage(): React.ReactElement {
       description?: string | null;
       required?: boolean;
       settings?: QuestionSettings;
+      logic?: LogicRule[];
       options?: QuestionOption[];
     }
   ) => {
@@ -156,6 +158,9 @@ export default function FormBuilderPage(): React.ReactElement {
     }
     if (patch.settings !== undefined) {
       merged.settings = patch.settings;
+    }
+    if (patch.logic !== undefined) {
+      merged.logic = patch.logic;
     }
     if (patch.options !== undefined) {
       const validOpts = patch.options.filter((o) => o.label.trim().length > 0);
@@ -306,6 +311,7 @@ export default function FormBuilderPage(): React.ReactElement {
       description?: string | null;
       required?: boolean;
       settings?: QuestionSettings;
+      logic?: LogicRule[];
       options?: QuestionOption[];
     }
   ) => {
@@ -321,6 +327,7 @@ export default function FormBuilderPage(): React.ReactElement {
                 ...(patch.description !== undefined ? { description: patch.description } : {}),
                 ...(patch.required !== undefined ? { required: patch.required } : {}),
                 ...(patch.settings !== undefined ? { settings: patch.settings } : {}),
+                ...(patch.logic !== undefined ? { logic: patch.logic } : {}),
                 ...(patch.options !== undefined ? { options: patch.options } : {}),
               }
             : q
@@ -434,7 +441,13 @@ export default function FormBuilderPage(): React.ReactElement {
     const removedIdx = prevQuestions.findIndex((q) => q.id === questionId);
     const remaining = prevQuestions
       .filter((q) => q.id !== questionId)
-      .map((q, idx) => ({ ...q, position: idx }));
+      .map((q, idx) => ({
+        ...q,
+        position: idx,
+        logic: (q.logic ?? []).filter(
+          (rule) => rule.target_type !== "question" || rule.target_question_id !== questionId
+        ),
+      }));
 
     // Cancel any pending autosave for deleted question
     if (questionTimersRef.current[questionId]) {
@@ -536,7 +549,7 @@ export default function FormBuilderPage(): React.ReactElement {
     return (
       <div className="min-h-screen bg-appBg flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-card border border-borderSubtle bg-surface p-6 text-center shadow-soft">
-          <div className="mx-auto h-10 w-10 rounded-card bg-red-50 text-red-600 inline-flex items-center justify-center">
+          <div className="mx-auto h-10 w-10 rounded-card bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 inline-flex items-center justify-center">
             <AlertCircle className="h-5 w-5" />
           </div>
           <h1 className="mt-3 text-[16px] font-semibold text-ink">Unable to open form builder</h1>

@@ -19,7 +19,8 @@ export type QuestionType =
   | "email"
   | "number"
   | "yes_no"
-  | "rating";
+  | "rating"
+  | "file_upload";
 
 export type FormStatus = "draft" | "published";
 
@@ -74,6 +75,19 @@ export interface QuestionSettings {
   max_chars?: number | null;
   placeholder?: string;
   show_description?: boolean;
+  max_file_size_mb?: number;
+  allowed_extensions?: string[];
+}
+
+export type LogicOperator = "equals" | "not_equals" | "contains";
+export type LogicTargetType = "question" | "ending";
+
+export interface LogicRule {
+  id: string;
+  op: LogicOperator;
+  value: string;
+  target_type: LogicTargetType;
+  target_question_id: string | null;
 }
 
 export interface Question {
@@ -85,6 +99,7 @@ export interface Question {
   required: boolean;
   position: number;
   settings: QuestionSettings;
+  logic?: LogicRule[];
   options: QuestionOption[];
   replaced_question_id?: string | null;
 }
@@ -130,6 +145,7 @@ export interface PublicQuestion {
   required: boolean;
   position: number;
   settings: QuestionSettings;
+  logic?: LogicRule[];
   options: QuestionOption[];
 }
 
@@ -144,7 +160,14 @@ export interface PublicForm {
   questions: PublicQuestion[];
 }
 
-export type AnswerValue = string | number | boolean | string[] | null;
+export interface UploadedFileMeta {
+  file_id: string;
+  filename: string;
+  size_bytes: number;
+  content_type: string;
+}
+
+export type AnswerValue = string | number | boolean | string[] | UploadedFileMeta | null;
 
 export interface AnswerItemInput {
   question_id: string;
@@ -179,6 +202,8 @@ export interface RatingDistItem {
 export interface TextAnswerPreview {
   value: string;
   submitted_at: string;
+  file_id?: string | null;
+  size_bytes?: number | null;
 }
 
 export interface QuestionBreakdownStats {
@@ -198,6 +223,7 @@ export interface QuestionBreakdown {
   position: number;
   deleted: boolean;
   total_answers: number;
+  answered_count: number;
   stats: QuestionBreakdownStats;
 }
 

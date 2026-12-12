@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ArrowRight, Check, ChevronDown, Plus, Star, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Plus, Star, Upload, X } from "lucide-react";
 import type { SelectedBlock } from "@/components/builder/PagesSidebar";
 import { Button } from "@/components/ui/Button";
 import { getFontFamilyCss } from "@/lib/theme";
@@ -422,6 +422,19 @@ function QuestionEditorSurface({
                 <span className="text-[11px] opacity-60 tabular-nums">{num}</span>
               </div>
             ))}
+          </div>
+        )}
+
+        {question.type === "file_upload" && (
+          <div className="max-w-md rounded-card border-2 border-dashed border-current/25 bg-current/[0.03] px-6 py-7 text-center space-y-2">
+            <Upload className="h-6 w-6 mx-auto opacity-70" />
+            <p className="text-[14px] font-medium">Choose a file or drag and drop</p>
+            <p className="text-[12px] opacity-60">
+              Max {question.settings.max_file_size_mb ?? 10} MB ·{" "}
+              {(question.settings.allowed_extensions ?? ["pdf", "png", "jpg", "docx", "txt"])
+                .map((e) => `.${e}`)
+                .join(", ")}
+            </p>
           </div>
         )}
 

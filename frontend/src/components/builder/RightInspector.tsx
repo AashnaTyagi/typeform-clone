@@ -10,6 +10,8 @@ import { FONT_OPTIONS, THEME_PRESETS } from "@/lib/theme";
 import type {
   FontFamilyOption,
   FormDetail,
+  LogicOperator,
+  LogicRule,
   Question,
   QuestionOption,
   QuestionSettings,
@@ -34,6 +36,7 @@ interface RightInspectorProps {
     patch: {
       required?: boolean;
       settings?: QuestionSettings;
+      logic?: LogicRule[];
       options?: QuestionOption[];
     }
   ) => void;
@@ -194,6 +197,7 @@ export function RightInspector({
       ) : selectedQuestion ? (
         <QuestionInspector
           question={selectedQuestion}
+          allQuestions={form.questions}
           onUpdateQuestion={onUpdateQuestion}
           onChangeQuestionType={onChangeQuestionType}
         />
@@ -208,11 +212,13 @@ export function RightInspector({
 
 interface QuestionInspectorProps {
   question: Question;
+  allQuestions: Question[];
   onUpdateQuestion: (
     questionId: string,
     patch: {
       required?: boolean;
       settings?: QuestionSettings;
+      logic?: LogicRule[];
       options?: QuestionOption[];
     }
   ) => void;
@@ -221,6 +227,7 @@ interface QuestionInspectorProps {
 
 function QuestionInspector({
   question,
+  allQuestions,
   onUpdateQuestion,
   onChangeQuestionType,
 }: QuestionInspectorProps): React.ReactElement {
@@ -440,6 +447,47 @@ function QuestionInspector({
             />
           </div>
         )}
+
+        {question.type === "file_upload" && (
+          <div className="space-y-2.5 pt-1">
+            <div>
+              <label htmlFor="q-max-file-mb" className="block text-[11px] font-medium text-ink-muted mb-1">
+                Max file size (MB, 1–25)
+              </label>
+              <input
+                id="q-max-file-mb"
+                type="number"
+                min={1}
+                max={25}
+                value={question.settings.max_file_size_mb ?? 10}
+                onChange={(e) => {
+                  const val = Math.max(1, Math.min(25, Number(e.target.value) || 10));
+                  updateSettings({ max_file_size_mb: val });
+                }}
+                className="w-full h-8 px-2.5 rounded-control border border-borderSubtle bg-surface text-[13px] text-ink focus:outline-none focus:border-primary/50"
+              />
+            </div>
+            <div>
+              <label htmlFor="q-allowed-exts" className="block text-[11px] font-medium text-ink-muted mb-1">
+                Allowed extensions (comma-separated)
+              </label>
+              <input
+                id="q-allowed-exts"
+                type="text"
+                value={(question.settings.allowed_extensions ?? ["pdf", "png", "jpg", "jpeg", "doc", "docx", "txt"]).join(", ")}
+                onChange={(e) => {
+                  const exts = e.target.value
+                    .split(",")
+                    .map((s) => s.trim().toLowerCase().replace(/^\./, ""))
+                    .filter(Boolean);
+                  updateSettings({ allowed_extensions: exts });
+                }}
+                placeholder="pdf, png, jpg, docx"
+                className="w-full h-8 px-2.5 rounded-control border border-borderSubtle bg-surface text-[13px] text-ink focus:outline-none focus:border-primary/50"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Options Editor in Inspector for Choice & Dropdown */}
@@ -488,12 +536,12 @@ function QuestionInspector({
         </div>
       ) : null}
 
-      {/* Placeholder Controls */}
-      <div className="pt-3 border-t border-borderSubtle space-y-1">
+      {/* Media & Logic Jumps */}
+      <div className="pt-3 border-t border-borderSubtle space-y-3">
         <button
           type="button"
           onClick={() => comingSoon("Question media")}
-          className="w-full flex items-center justify-between py-2 text-[13px] text-ink hover:text-primary transition-colors"
+          className="w-full flex items-center justify-between py-1 text-[13px] text-ink hover:text-primary transition-colors"
         >
           <span className="inline-flex items-center gap-2">
             <ImageIcon className="h-4 w-4 text-ink-muted" />
@@ -502,18 +550,200 @@ function QuestionInspector({
           <Plus className="h-4 w-4 text-ink-muted" />
         </button>
 
+        <LogicRulesEditor
+          question={question}
+          allQuestions={allQuestions}
+          onChange={(nextLogic) => onUpdateQuestion(question.id, { logic: nextLogic })}
+        />
+      </div>
+    </div>
+  );
+}
+
+function LogicRulesEditor({
+  question,
+  allQuestions,
+  onChange,
+}: {
+  question: Question;
+  allQuestions: Question[];
+  onChange: (rules: LogicRule[]) => void;
+}): React.ReactElement {
+  const currentIdx = allQuestions.findIndex((q) => q.id === question.id);
+  const laterQuestions = currentIdx >= 0 ? allQuestions.slice(currentIdx + 1) : [];
+  const rules = question.logic ?? [];
+  const def = getQuestionDefinition(question.type);
+
+  const addRule = () => {
+    const defaultVal =
+      question.type === "yes_no"
+        ? "yes"
+        : def.hasOptions && question.options.length > 0
+          ? question.options[0].id
+          : "";
+    const defaultTarget = laterQuestions[0];
+    const newRule: LogicRule = {
+      id: `rule-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      op: "equals",
+      value: defaultVal,
+      target_type: defaultTarget ? "question" : "ending",
+      target_question_id: defaultTarget ? defaultTarget.id : null,
+    };
+    onChange([...rules, newRule]);
+  };
+
+  const updateRule = (idx: number, patch: Partial<LogicRule>) => {
+    const next = rules.map((r, i) => (i === idx ? { ...r, ...patch } : r));
+    onChange(next);
+  };
+
+  const removeRule = (idx: number) => {
+    onChange(rules.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <div className="pt-2 border-t border-borderSubtle space-y-2.5">
+      <div className="flex items-center justify-between">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+          <GitBranch className="h-3.5 w-3.5 text-ink-muted" />
+          <span>Logic jumps</span>
+          {rules.length > 0 ? (
+            <span className="text-[11px] font-normal text-ink-muted tabular-nums">
+              ({rules.length})
+            </span>
+          ) : null}
+        </span>
         <button
           type="button"
-          onClick={() => comingSoon("Logic jumps & branching")}
-          className="w-full flex items-center justify-between py-2 text-[13px] text-ink hover:text-primary transition-colors"
+          onClick={addRule}
+          className="text-[12px] font-medium text-primary hover:underline"
         >
-          <span className="inline-flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-ink-muted" />
-            Logic
-          </span>
-          <Plus className="h-4 w-4 text-ink-muted" />
+          + Add rule
         </button>
       </div>
+
+      {rules.length === 0 ? (
+        <p className="text-[11px] text-ink-muted">
+          Always continues to the next question unless a rule matches.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {rules.map((rule, idx) => {
+            const targetValue =
+              rule.target_type === "ending"
+                ? "__ending__"
+                : rule.target_question_id ?? "__ending__";
+
+            return (
+              <div
+                key={rule.id}
+                className="rounded-control border border-borderSubtle bg-appBg/60 p-2.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-medium text-ink-muted">
+                    If answer
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removeRule(idx)}
+                    aria-label={`Remove logic rule ${idx + 1}`}
+                    className="p-0.5 text-ink-muted hover:text-red-600 rounded"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    aria-label={`Rule ${idx + 1} condition`}
+                    value={rule.op}
+                    onChange={(e) =>
+                      updateRule(idx, { op: e.target.value as LogicOperator })
+                    }
+                    className="h-8 px-2 rounded-control border border-borderSubtle bg-surface text-[12px] text-ink focus:outline-none focus:border-primary/50"
+                  >
+                    <option value="equals">equals</option>
+                    <option value="not_equals">not equals</option>
+                    <option value="contains">contains</option>
+                  </select>
+
+                  {question.type === "yes_no" && rule.op !== "contains" ? (
+                    <select
+                      aria-label={`Rule ${idx + 1} value`}
+                      value={rule.value || "yes"}
+                      onChange={(e) => updateRule(idx, { value: e.target.value })}
+                      className="h-8 px-2 rounded-control border border-borderSubtle bg-surface text-[12px] text-ink focus:outline-none focus:border-primary/50"
+                    >
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  ) : def.hasOptions && rule.op !== "contains" && question.options.length > 0 ? (
+                    <select
+                      aria-label={`Rule ${idx + 1} value`}
+                      value={rule.value}
+                      onChange={(e) => updateRule(idx, { value: e.target.value })}
+                      className="h-8 px-2 rounded-control border border-borderSubtle bg-surface text-[12px] text-ink focus:outline-none focus:border-primary/50"
+                    >
+                      {!question.options.some((o) => o.id === rule.value) ? (
+                        <option value={rule.value}>Select choice...</option>
+                      ) : null}
+                      {question.options.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      aria-label={`Rule ${idx + 1} value`}
+                      value={rule.value}
+                      placeholder="Value..."
+                      onChange={(e) => updateRule(idx, { value: e.target.value })}
+                      className="h-8 px-2 rounded-control border border-borderSubtle bg-surface text-[12px] text-ink focus:outline-none focus:border-primary/50 min-w-0"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-ink-muted mb-1">
+                    Then jump to
+                  </label>
+                  <select
+                    aria-label={`Rule ${idx + 1} target`}
+                    value={targetValue}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "__ending__") {
+                        updateRule(idx, {
+                          target_type: "ending",
+                          target_question_id: null,
+                        });
+                      } else {
+                        updateRule(idx, {
+                          target_type: "question",
+                          target_question_id: val,
+                        });
+                      }
+                    }}
+                    className="w-full h-8 px-2 rounded-control border border-borderSubtle bg-surface text-[12px] text-ink focus:outline-none focus:border-primary/50"
+                  >
+                    {laterQuestions.map((lq) => {
+                      const qIdx = allQuestions.findIndex((item) => item.id === lq.id);
+                      return (
+                        <option key={lq.id} value={lq.id}>
+                          Q{qIdx + 1}: {lq.title}
+                        </option>
+                      );
+                    })}
+                    <option value="__ending__">End of form (Thank you)</option>
+                  </select>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

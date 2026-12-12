@@ -9,11 +9,16 @@ import {
   ChevronDown,
   ChevronUp,
   CornerDownLeft,
+  FileText,
+  Loader2,
   Search,
   Star,
+  Upload,
+  X,
 } from "lucide-react";
 import { APP_NAME, FOOTER_DISCLAIMER } from "@/lib/constants";
 import { ApiError, api } from "@/lib/api";
+import { evaluateNextQuestionIndex } from "@/lib/logic";
 import { getQuestionDefinition } from "@/lib/question-registry";
 import { getFontFamilyCss } from "@/lib/theme";
 import type {
@@ -22,6 +27,7 @@ import type {
   PublicForm,
   PublicQuestion,
   ThankYouConfig,
+  UploadedFileMeta,
 } from "@/lib/types";
 
 interface RespondentFlowProps {
@@ -48,6 +54,7 @@ export function RespondentFlow({
   const initialStep = form.welcome_screen.enabled ? -1 : 0;
 
   const [step, setStep] = useState<number>(initialStep);
+  const [history, setHistory] = useState<number[]>([]);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -123,34 +130,49 @@ export function RespondentFlow({
     []
   );
 
-  const handleSubmitAll = useCallback(async () => {
-    if (submittedThankYou || submitting) return;
+  const handleSubmitAll = useCallback(
+    async (visitedIndices?: number[]) => {
+      if (submittedThankYou || submitting) return;
 
-    // Client-side full pass first so user lands on earliest invalid question
-    for (let i = 0; i < questions.length; i += 1) {
-      const q = questions[i];
-      const msg = validateQuestion(q, answers[q.id]);
-      if (msg) {
-        setDirection(i < step ? -1 : 1);
-        setStep(i);
-        setFieldError(msg);
+      const indicesToCheck =
+        visitedIndices && visitedIndices.length > 0
+          ? visitedIndices
+          : questions.map((_, idx) => idx);
+
+      // Client-side pass over the visited path so skipped required questions are not flagged
+      for (const i of indicesToCheck) {
+        const q = questions[i];
+        if (!q) continue;
+        const msg = validateQuestion(q, answers[q.id]);
+        if (msg) {
+          setDirection(i < step ? -1 : 1);
+          setStep(i);
+          setFieldError(msg);
+          return;
+        }
+      }
+
+      if (previewMode) {
+        setDirection(1);
+        setSubmittedThankYou(form.thankyou);
+        setStep(total);
         return;
       }
-    }
 
-    if (previewMode) {
-      setDirection(1);
-      setSubmittedThankYou(form.thankyou);
-      setStep(total);
-      return;
-    }
-
-    setSubmitting(true);
-    setFieldError(null);
-    try {
-      const payloadAnswers: AnswerItemInput[] = questions
-        .filter((q) => answers[q.id] !== undefined && isNonEmptyValue(answers[q.id]))
-        .map((q) => ({ question_id: q.id, value: answers[q.id] ?? null }));
+      setSubmitting(true);
+      setFieldError(null);
+      try {
+        const visitedIdSet = new Set(
+          indicesToCheck.map((i) => questions[i]?.id).filter(Boolean)
+        );
+        const payloadAnswers: AnswerItemInput[] = questions
+          .filter(
+            (q) =>
+              visitedIdSet.has(q.id) &&
+              answers[q.id] !== undefined &&
+              isNonEmptyValue(answers[q.id])
+          )
+          .map((q) => ({ question_id: q.id, value: answers[q.id] ?? null }));
 
       let respId = responseIdRef.current;
       if (!respId && startingPromiseRef.current) {
@@ -212,8 +234,9 @@ export function RespondentFlow({
       if (isWelcome) {
         setDirection(1);
         setFieldError(null);
+        setHistory([]);
         if (total === 0) {
-          void handleSubmitAll();
+          void handleSubmitAll([]);
         } else {
           setStep(0);
         }
@@ -225,9 +248,10 @@ export function RespondentFlow({
       const valueToCheck =
         overrideValue !== undefined ? overrideValue : answers[currentQuestion.id];
       const freeNav = Boolean(form.settings.free_navigation);
-      const isLastQuestion = step >= total - 1;
+      const nextTarget = evaluateNextQuestionIndex(questions, step, valueToCheck);
+      const isFinishing = nextTarget === "ending";
 
-      if (!freeNav || isLastQuestion) {
+      if (!freeNav || isFinishing) {
         const errMsg = validateQuestion(currentQuestion, valueToCheck);
         if (errMsg) {
           setFieldError(errMsg);
@@ -240,11 +264,13 @@ export function RespondentFlow({
         void persistPartialAnswer(currentQuestion.id, valueToCheck);
       }
 
-      if (isLastQuestion) {
-        void handleSubmitAll();
+      if (isFinishing) {
+        const path = [...history, step];
+        void handleSubmitAll(path);
       } else {
         setDirection(1);
-        setStep((s) => Math.min(total - 1, s + 1));
+        setHistory((prev) => [...prev, step]);
+        setStep(nextTarget);
       }
     },
     [
@@ -252,8 +278,10 @@ export function RespondentFlow({
       currentQuestion,
       form.settings.free_navigation,
       handleSubmitAll,
+      history,
       isWelcome,
       persistPartialAnswer,
+      questions,
       step,
       submittedThankYou,
       submitting,
@@ -270,9 +298,15 @@ export function RespondentFlow({
     }
     setFieldError(null);
     setDirection(-1);
+    if (history.length > 0) {
+      const prevStep = history[history.length - 1];
+      setHistory((prev) => prev.slice(0, -1));
+      setStep(prevStep);
+      return;
+    }
     const minStep = form.welcome_screen.enabled ? -1 : 0;
     setStep((s) => Math.max(minStep, s - 1));
-  }, [form.welcome_screen.enabled, submittedThankYou, submitting]);
+  }, [form.welcome_screen.enabled, history, submittedThankYou, submitting]);
 
   const updateAnswer = useCallback(
     (question: PublicQuestion, nextVal: AnswerValue, autoAdvance = false) => {
@@ -299,6 +333,7 @@ export function RespondentFlow({
     responseIdRef.current = null;
     startingPromiseRef.current = null;
     setAnswers({});
+    setHistory([]);
     setFieldError(null);
     setLockedNotice(null);
     setSubmittedThankYou(null);
@@ -537,8 +572,11 @@ export function RespondentFlow({
                 <div className={settings.show_question_number ? "pl-0 sm:pl-7 space-y-5" : "space-y-5"}>
                   <RespondentQuestionInput
                     question={currentQuestion}
+                    slug={form.slug}
+                    previewMode={previewMode}
                     value={answers[currentQuestion.id] ?? null}
                     accentColor={theme.accent_color}
+                    onError={(msg) => setFieldError(msg)}
                     onChange={(val, autoAdvance) =>
                       updateAnswer(currentQuestion, val, autoAdvance)
                     }
@@ -637,13 +675,19 @@ export function RespondentFlow({
 
 function RespondentQuestionInput({
   question,
+  slug,
+  previewMode,
   value,
   accentColor,
+  onError,
   onChange,
 }: {
   question: PublicQuestion;
+  slug: string;
+  previewMode: boolean;
   value: AnswerValue;
   accentColor: string;
+  onError: (msg: string) => void;
   onChange: (val: AnswerValue, autoAdvance?: boolean) => void;
 }): React.ReactElement {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -651,6 +695,7 @@ function RespondentQuestionInput({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownQuery, setDropdownQuery] = useState("");
   const [hoverRating, setHoverRating] = useState<number>(0);
+  const [uploadingFile, setUploadingFile] = useState<boolean>(false);
 
   useEffect(() => {
     setDropdownOpen(false);
@@ -857,6 +902,125 @@ function RespondentQuestionInput({
             </button>
           );
         })}
+      </div>
+    );
+  }
+
+  if (question.type === "file_upload") {
+    const fileMeta =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as UploadedFileMeta)
+        : null;
+    const maxMb = Math.max(1, Math.min(25, question.settings.max_file_size_mb ?? 10));
+    const allowedExts = (
+      question.settings.allowed_extensions ?? ["pdf", "png", "jpg", "jpeg", "doc", "docx", "txt"]
+    ).map((e) => e.trim().toLowerCase().replace(/^\./, ""));
+
+    const handleFilePicked = async (file: File | undefined) => {
+      if (!file) return;
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+      if (!ext || !allowedExts.includes(ext)) {
+        onError(
+          `File type '.${ext || "unknown"}' is not allowed. Allowed: ${allowedExts.map((e) => `.${e}`).join(", ")}`
+        );
+        return;
+      }
+      if (file.size === 0) {
+        onError("Uploaded file cannot be empty.");
+        return;
+      }
+      if (file.size > maxMb * 1024 * 1024) {
+        onError(`File exceeds the ${maxMb} MB size limit.`);
+        return;
+      }
+
+      if (previewMode) {
+        onChange(
+          {
+            file_id: `preview-${Date.now()}`,
+            filename: file.name,
+            size_bytes: file.size,
+            content_type: file.type || "application/octet-stream",
+          },
+          false
+        );
+        return;
+      }
+
+      setUploadingFile(true);
+      try {
+        const uploaded = await api.publicForms.uploadFile(slug, question.id, file);
+        onChange(uploaded, false);
+      } catch (err) {
+        onError(err instanceof ApiError ? err.message : "File upload failed.");
+      } finally {
+        setUploadingFile(false);
+      }
+    };
+
+    const formatSize = (bytes: number): string => {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
+    return (
+      <div className="max-w-md space-y-3">
+        {fileMeta ? (
+          <div
+            className="flex items-center justify-between gap-3 rounded-control border px-4 py-3"
+            style={{
+              borderColor: accentColor,
+              backgroundColor: "rgba(128, 128, 128, 0.08)",
+            }}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <FileText className="h-5 w-5 shrink-0" style={{ color: accentColor }} />
+              <div className="min-w-0">
+                <p className="text-[14px] font-medium truncate">{fileMeta.filename}</p>
+                <p className="text-[11px] opacity-65 tabular-nums">
+                  {formatSize(fileMeta.size_bytes)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChange(null, false)}
+              aria-label="Remove uploaded file"
+              className="p-1.5 rounded-control opacity-70 hover:opacity-100 hover:bg-current/10 transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <label
+            className="block rounded-card border-2 border-dashed border-current/35 hover:border-current/60 px-6 py-8 text-center cursor-pointer transition-colors"
+            style={{ backgroundColor: "rgba(128, 128, 128, 0.04)" }}
+          >
+            {uploadingFile ? (
+              <Loader2 className="h-6 w-6 mx-auto mb-2 animate-spin" style={{ color: accentColor }} />
+            ) : (
+              <Upload className="h-6 w-6 mx-auto mb-2 opacity-75" />
+            )}
+            <span className="block text-[15px] font-medium">
+              {uploadingFile ? "Uploading file..." : "Choose a file to upload"}
+            </span>
+            <span className="block text-[12px] opacity-60 mt-1">
+              Max {maxMb} MB · {allowedExts.map((e) => `.${e}`).join(", ")}
+            </span>
+            <input
+              type="file"
+              disabled={uploadingFile}
+              accept={allowedExts.map((e) => `.${e}`).join(",")}
+              className="sr-only"
+              onChange={(e) => {
+                const picked = e.target.files?.[0];
+                e.target.value = "";
+                void handleFilePicked(picked);
+              }}
+            />
+          </label>
+        )}
       </div>
     );
   }

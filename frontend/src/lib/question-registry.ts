@@ -11,7 +11,7 @@ import {
   ToggleLeft,
   Upload,
 } from "lucide-react";
-import type { AnswerValue, QuestionSettings, QuestionType } from "@/lib/types";
+import type { AnswerValue, QuestionSettings, QuestionType, UploadedFileMeta } from "@/lib/types";
 
 export interface QuestionTypeDefinition {
   type: QuestionType;
@@ -49,6 +49,9 @@ function isEmpty(value: AnswerValue): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value === "string") return value.trim().length === 0;
   if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === "object") {
+    return !("file_id" in value) || !value.file_id;
+  }
   return false;
 }
 
@@ -225,6 +228,34 @@ export const QUESTION_REGISTRY: Record<QuestionType, QuestionTypeDefinition> = {
       return null;
     },
   },
+  file_upload: {
+    type: "file_upload",
+    label: "File Upload",
+    description: "Accept documents, images, or PDFs",
+    group: "Other",
+    icon: Upload,
+    badgeBg: "#FEF3C7",
+    badgeText: "#B45309",
+    hasOptions: false,
+    autoAdvanceOnSelect: false,
+    defaultTitle: "Upload a file",
+    defaultSettings: {
+      max_file_size_mb: 10,
+      allowed_extensions: ["pdf", "png", "jpg", "jpeg", "doc", "docx", "txt"],
+    },
+    resultsMode: "text",
+    validateClient: (value, required) => {
+      if (isEmpty(value)) return required ? "Please upload a file" : null;
+      if (
+        typeof value !== "object" ||
+        Array.isArray(value) ||
+        !(value as UploadedFileMeta).file_id
+      ) {
+        return "Please upload a valid file";
+      }
+      return null;
+    },
+  },
 };
 
 export const QUESTION_TYPE_LIST: QuestionTypeDefinition[] = Object.values(QUESTION_REGISTRY);
@@ -235,14 +266,6 @@ export const COMING_SOON_QUESTION_ELEMENTS: ComingSoonElementDefinition[] = [
     label: "Payment",
     group: "Other",
     icon: CreditCard,
-    badgeBg: "#FEF3C7",
-    badgeText: "#B45309",
-  },
-  {
-    key: "file_upload",
-    label: "File Upload",
-    group: "Other",
-    icon: Upload,
     badgeBg: "#FEF3C7",
     badgeText: "#B45309",
   },

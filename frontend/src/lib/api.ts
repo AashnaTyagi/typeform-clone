@@ -6,6 +6,7 @@ import type {
   FormDetail,
   FormListItem,
   FormSettingsConfig,
+  LogicRule,
   PublicForm,
   Question,
   QuestionOption,
@@ -18,6 +19,7 @@ import type {
   SubmitResponseOut,
   ThankYouConfig,
   ThemeConfig,
+  UploadedFileMeta,
   WelcomeScreenConfig,
 } from "@/lib/types";
 
@@ -145,6 +147,7 @@ export interface CreateQuestionPayload {
   required?: boolean;
   position?: number;
   settings?: QuestionSettings;
+  logic?: LogicRule[];
   options?: Array<{ id?: string; label: string }>;
 }
 
@@ -154,6 +157,7 @@ export interface UpdateQuestionPayload {
   description?: string | null;
   required?: boolean;
   settings?: QuestionSettings;
+  logic?: LogicRule[];
   options?: Array<Pick<QuestionOption, "label"> & { id?: string }>;
 }
 
@@ -307,6 +311,38 @@ export const api = {
         { auth: false }
       );
     },
+    async uploadFile(slug: string, questionId: string, file: File): Promise<UploadedFileMeta> {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch(
+        `${API_BASE_URL}/public/forms/${encodeURIComponent(slug)}/upload?question_id=${encodeURIComponent(questionId)}`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+      const text = await response.text();
+      let parsed: unknown = null;
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = text;
+        }
+      }
+      if (!response.ok) {
+        const detail =
+          parsed && typeof parsed === "object" && "detail" in parsed
+            ? (parsed as { detail?: unknown }).detail
+            : null;
+        const msg =
+          typeof detail === "string"
+            ? detail
+            : `Upload failed (${response.status})`;
+        throw new ApiError(response.status, msg);
+      }
+      return parsed as UploadedFileMeta;
+    },
   },
   results: {
     summary(formId: string): Promise<ResultsSummary> {
@@ -329,6 +365,27 @@ export const api = {
       return request<ResponseDetail>(
         `/forms/${encodeURIComponent(formId)}/results/responses/${encodeURIComponent(responseId)}`
       );
+    },
+    async downloadFile(formId: string, fileId: string, filename: string): Promise<void> {
+      const token = getStoredToken();
+      const response = await fetch(
+        `${API_BASE_URL}/forms/${encodeURIComponent(formId)}/results/files/${encodeURIComponent(fileId)}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+      if (!response.ok) {
+        throw new ApiError(response.status, "Could not download file.");
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename || "download";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
     },
     async downloadCsv(formId: string, slug: string): Promise<void> {
       const token = getStoredToken();

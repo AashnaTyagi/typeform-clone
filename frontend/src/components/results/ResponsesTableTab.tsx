@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   Inbox,
   Search,
   X,
@@ -12,8 +13,9 @@ import {
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { formatDuration } from "@/components/results/ResultsSummaryViews";
+import { api } from "@/lib/api";
 import { getQuestionDefinition } from "@/lib/question-registry";
-import type { ResponseDetail, ResponsesPage } from "@/lib/types";
+import type { ResponseDetail, ResponsesPage, UploadedFileMeta } from "@/lib/types";
 
 interface ResponsesTableTabProps {
   pageData: ResponsesPage | null;
@@ -220,6 +222,15 @@ export function ResponseDetailModal({
           {detail.answers.map((cell, idx) => {
             const def = getQuestionDefinition(cell.question_type);
             const Icon = def.icon;
+            const fileMeta =
+              cell.question_type === "file_upload" &&
+              cell.raw_value &&
+              typeof cell.raw_value === "object" &&
+              !Array.isArray(cell.raw_value) &&
+              "file_id" in cell.raw_value
+                ? (cell.raw_value as UploadedFileMeta)
+                : null;
+
             return (
               <div
                 key={cell.question_id}
@@ -235,11 +246,31 @@ export function ResponseDetailModal({
                   </span>
                   <span className="font-medium text-ink">{cell.question_title}</span>
                 </div>
-                <p className="text-[14px] text-ink pl-1 whitespace-pre-wrap break-words">
-                  {cell.display_value || (
-                    <span className="text-ink-subtle italic">No answer provided</span>
-                  )}
-                </p>
+                {fileMeta ? (
+                  <div className="pl-1 flex items-center justify-between gap-3">
+                    <span className="text-[14px] text-ink truncate">{fileMeta.filename}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void api.results.downloadFile(
+                          detail.form_id,
+                          fileMeta.file_id,
+                          fileMeta.filename
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-control border border-borderSubtle bg-surface px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-appBg shrink-0 transition-colors"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[14px] text-ink pl-1 whitespace-pre-wrap break-words">
+                    {cell.display_value || (
+                      <span className="text-ink-subtle italic">No answer provided</span>
+                    )}
+                  </p>
+                )}
               </div>
             );
           })}

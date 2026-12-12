@@ -9,6 +9,7 @@ import {
   Check,
   Code2,
   Copy,
+  Download,
   ExternalLink,
   Globe,
   Link2,
@@ -18,12 +19,14 @@ import {
   Send,
   Share2,
 } from "lucide-react";
+import { useRequireAuth } from "@/components/auth/AuthProvider";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuilderPreviewModal } from "@/components/builder/BuilderPreviewModal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/ToastProvider";
 import { api, ApiError } from "@/lib/api";
+import { generateQrMatrix, qrMatrixToSvgString } from "@/lib/qr";
 import type { FormDetail } from "@/lib/types";
 
 type ShareChannel = "link" | "embed" | "email" | "social";
@@ -31,7 +34,8 @@ type ShareChannel = "link" | "embed" | "email" | "social";
 export default function ShareFormPage(): React.ReactElement {
   const params = useParams<{ id: string }>();
   const formId = params.id;
-  const { showToast, comingSoon } = useToast();
+  const { checking } = useRequireAuth();
+  const { showToast } = useToast();
 
   const [form, setForm] = useState<FormDetail | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -70,8 +74,9 @@ export default function ShareFormPage(): React.ReactElement {
   }, [formId]);
 
   useEffect(() => {
+    if (checking) return;
     void loadForm();
-  }, [loadForm]);
+  }, [checking, loadForm]);
 
   const handleTitleCommit = async (nextTitle: string) => {
     if (!form) return;
@@ -162,7 +167,7 @@ export default function ShareFormPage(): React.ReactElement {
     }
   };
 
-  if (loading) {
+  if (checking || loading) {
     return (
       <div className="min-h-screen bg-appBg flex flex-col">
         <div className="h-14 bg-surface border-b border-borderSubtle animate-pulse" />
@@ -203,6 +208,65 @@ export default function ShareFormPage(): React.ReactElement {
 
   const publicUrl = `${origin}/to/${form.slug}`;
   const embedCode = `<iframe src="${publicUrl}" width="100%" height="600" style="border:0;border-radius:12px;" title="${form.title}"></iframe>`;
+  const qrMatrix = generateQrMatrix(publicUrl);
+  const qrSvg = qrMatrixToSvgString(qrMatrix);
+
+  const downloadQrSvg = () => {
+    const blob = new Blob([qrSvg], { type: "image/svg+xml;charset=utf-8" });
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${form.slug}-qr.svg`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.URL.revokeObjectURL(url);
+    showToast("QR SVG downloaded", { variant: "success" });
+  };
+
+  const downloadQrPng = () => {
+    const scale = 10;
+    const quiet = 4;
+    const dim = (qrMatrix.length + quiet * 2) * scale;
+    const canvas = document.createElement("canvas");
+    canvas.width = dim;
+    canvas.height = dim;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, dim, dim);
+    ctx.fillStyle = "#262027";
+    qrMatrix.forEach((row, r) => {
+      row.forEach((cell, c) => {
+        if (cell === 1) {
+          ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+        }
+      });
+    });
+    const pngUrl = canvas.toDataURL("image/png");
+    const anchor = document.createElement("a");
+    anchor.href = pngUrl;
+    anchor.download = `${form.slug}-qr.png`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    showToast("QR PNG downloaded", { variant: "success" });
+  };
+
+  const emailSubject = encodeURIComponent(`Please fill out: ${form.title}`);
+  const emailBody = encodeURIComponent(
+    `Hi,\n\nI'd love your quick feedback on "${form.title}". It only takes a minute:\n${publicUrl}\n`
+  );
+  const emailHtmlSnippet = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #EEEDEF;border-radius:12px;">
+  <h2 style="margin:0 0 8px;color:#2A222B;font-size:20px;">${form.title}</h2>
+  <p style="margin:0 0 18px;color:#6E6770;font-size:14px;">We&apos;d appreciate your quick response.</p>
+  <a href="${publicUrl}" style="display:inline-block;padding:10px 20px;background:#3C323E;color:#FFFFFF;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Start form</a>
+</div>`;
+
+  const socialShareText = `Take a moment to fill out "${form.title}":`;
+  const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(socialShareText)}&url=${encodeURIComponent(publicUrl)}`;
+  const linkedInShareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(publicUrl)}`;
+  const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(`${socialShareText} ${publicUrl}`)}`;
 
   return (
     <div className="min-h-screen flex flex-col bg-appBg text-ink">
@@ -296,13 +360,7 @@ export default function ShareFormPage(): React.ReactElement {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => {
-                  if (tab.id === "email" || tab.id === "social") {
-                    comingSoon(tab.label);
-                    return;
-                  }
-                  setChannel(tab.id);
-                }}
+                onClick={() => setChannel(tab.id)}
                 className={`inline-flex items-center gap-2 px-3 pb-3 text-[13px] font-medium border-b-2 whitespace-nowrap transition-colors ${
                   channel === tab.id
                     ? "border-ink text-ink"
@@ -400,29 +458,37 @@ export default function ShareFormPage(): React.ReactElement {
                   ) : null}
                 </form>
 
-                {/* QR Code Placeholder */}
-                <div className="pt-5 border-t border-borderSubtle flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-control bg-appBg border border-borderSubtle inline-flex items-center justify-center text-ink-muted">
-                      <QrCode className="h-5 w-5" />
-                    </div>
+                {/* QR Code Generator & Download */}
+                <div className="pt-5 border-t border-borderSubtle flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div
+                      className="h-20 w-20 rounded-control bg-white border border-borderSubtle p-1.5 shrink-0"
+                      aria-label="QR code preview for form link"
+                      dangerouslySetInnerHTML={{ __html: qrSvg }}
+                    />
                     <div>
-                      <p className="text-[13px] font-semibold text-ink">QR code download</p>
-                      <p className="text-[12px] text-ink-muted">
-                        Generate a printable PNG/SVG QR code for posters and events.
+                      <p className="text-[13px] font-semibold text-ink inline-flex items-center gap-1.5">
+                        <QrCode className="h-4 w-4 text-ink-muted" />
+                        QR code download
+                      </p>
+                      <p className="text-[12px] text-ink-muted mt-0.5">
+                        Scannable QR code pointing to <span className="font-mono">/to/{form.slug}</span>.
                       </p>
                     </div>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => comingSoon("QR code export")}
-                  >
-                    Get QR code
-                  </Button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button variant="secondary" size="sm" onClick={downloadQrSvg}>
+                      <Download className="h-3.5 w-3.5" />
+                      SVG
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={downloadQrPng}>
+                      <Download className="h-3.5 w-3.5" />
+                      PNG
+                    </Button>
+                  </div>
                 </div>
               </>
-            ) : (
+            ) : channel === "embed" ? (
               <div className="space-y-4">
                 <div>
                   <h2 className="text-[14px] font-semibold text-ink">Standard iframe embed</h2>
@@ -441,6 +507,105 @@ export default function ShareFormPage(): React.ReactElement {
                   <Copy className="h-3.5 w-3.5" />
                   Copy embed code
                 </Button>
+              </div>
+            ) : channel === "email" ? (
+              <div className="space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-[14px] font-semibold text-ink">Launch in an email</h2>
+                    <p className="text-[13px] text-ink-muted mt-0.5">
+                      Open a pre-filled invite in your email client or copy the HTML card snippet.
+                    </p>
+                  </div>
+                  <a
+                    href={`mailto:?subject=${emailSubject}&body=${emailBody}`}
+                    className="h-9 px-4 rounded-control bg-primary hover:bg-primary-hover text-white text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Open in email app
+                  </a>
+                </div>
+
+                <div className="rounded-card border border-borderSubtle bg-appBg p-5">
+                  <div className="max-w-md mx-auto rounded-card border border-borderSubtle bg-surface p-5 shadow-soft space-y-3">
+                    <h3 className="text-[16px] font-semibold text-ink">{form.title}</h3>
+                    <p className="text-[13px] text-ink-muted">
+                      We&apos;d appreciate your quick response.
+                    </p>
+                    <span className="inline-flex rounded-control bg-primary text-white px-4 py-2 text-[13px] font-medium">
+                      Start form
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <pre className="rounded-control border border-borderSubtle bg-appBg p-3 text-[12px] font-mono text-ink overflow-x-auto">
+                    {emailHtmlSnippet}
+                  </pre>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void copyText(emailHtmlSnippet, "Email HTML copied")}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy HTML snippet
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <div>
+                  <h2 className="text-[14px] font-semibold text-ink">Share on social</h2>
+                  <p className="text-[13px] text-ink-muted mt-0.5">
+                    Post your published form link directly or copy a ready-to-share message.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <a
+                    href={xShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-control border border-borderSubtle bg-surface hover:bg-appBg px-4 py-3 flex items-center justify-between text-[13px] font-medium text-ink transition-colors"
+                  >
+                    <span>Share on X</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
+                  </a>
+                  <a
+                    href={linkedInShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-control border border-borderSubtle bg-surface hover:bg-appBg px-4 py-3 flex items-center justify-between text-[13px] font-medium text-ink transition-colors"
+                  >
+                    <span>Share on LinkedIn</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
+                  </a>
+                  <a
+                    href={whatsappShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-control border border-borderSubtle bg-surface hover:bg-appBg px-4 py-3 flex items-center justify-between text-[13px] font-medium text-ink transition-colors"
+                  >
+                    <span>Share on WhatsApp</span>
+                    <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
+                  </a>
+                </div>
+
+                <div className="pt-2 border-t border-borderSubtle flex items-center justify-between gap-3">
+                  <p className="text-[12px] text-ink-muted truncate">
+                    {socialShareText} <span className="font-mono">{publicUrl}</span>
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void copyText(`${socialShareText} ${publicUrl}`, "Social post copied")
+                    }
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy post
+                  </Button>
+                </div>
               </div>
             )}
           </div>

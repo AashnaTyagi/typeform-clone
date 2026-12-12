@@ -288,7 +288,8 @@ function PlanBilling(): React.ReactElement {
                   <div className="h-full bg-upgrade" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-2 text-[12px] text-ink-muted">
-                  Counts submitted responses across all your forms.
+                  Counts submitted responses across all your forms. The limit is shown for reference;
+                  this demo build does not block responses when it is reached.
                 </p>
               </>
             )}

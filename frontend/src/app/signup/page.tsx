@@ -13,7 +13,7 @@ import {
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
 import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
 import { ApiError, api } from "@/lib/api";
-import { FOOTER_DISCLAIMER } from "@/lib/constants";
+import { FOOTER_CREDIT, FOOTER_DISCLAIMER } from "@/lib/constants";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -285,7 +285,9 @@ export default function SignupPage(): React.ReactElement {
           )}
         </div>
 
-        <p className="text-center text-[11px] text-ink-subtle">{FOOTER_DISCLAIMER}</p>
+        <p className="text-center text-[11px] text-ink-subtle">
+          {FOOTER_DISCLAIMER} · {FOOTER_CREDIT}
+        </p>
       </main>
     </div>
   );

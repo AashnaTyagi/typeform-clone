@@ -55,6 +55,8 @@ Copy `.env.example` (or `backend/.env.example` and `frontend/.env.example`) as a
   - `JWT_SECRET=change-this-secret-in-production`
   - `JWT_EXPIRE_MINUTES=10080`
   - `SEED_ON_START=true`
+  - `PUBLIC_RATE_LIMIT_PER_MINUTE=120` (public write requests per client per minute; `0` disables)
+  - `TRUST_PROXY_HEADERS=false` (set `true` only behind a proxy that appends the client IP to `X-Forwarded-For`, such as Render)
 - **Frontend (`frontend/.env.local` optional)**:
   - `NEXT_PUBLIC_API_URL=http://localhost:8000/api`
 
@@ -90,6 +92,8 @@ pytest -q
 cd frontend
 npm run typecheck
 npm run lint
+npm test        # Vitest + React Testing Library (logic, respondent flow, choice reordering)
+npm run build
 ```
 
 ---
@@ -97,11 +101,11 @@ npm run lint
 ## Architecture Overview
 
 - **Backend Layers (`backend/app/`)**:
-  - `routers/`: Thin HTTP endpoints (`health.py`, `forms.py`, `questions.py`, `public.py`, `results.py`).
+  - `routers/`: Thin HTTP endpoints (`health.py`, `auth.py`, `account.py`, `forms.py`, `questions.py`, `public.py`, `results.py`).
   - `services/`: Business logic, transaction boundaries, snapshot publishing, validation (`validation.py`), analytics/CSV escaping (`results_service.py`), and idempotent seeding (`seed_service.py`).
   - `models/` & `schemas/`: SQLAlchemy 2 ORM models and Pydantic v2 request/response contracts.
 - **Frontend Architecture (`frontend/src/`)**:
-  - `lib/question-registry.ts`: Single source of truth for all 8 question types (labels, icons, default settings/options, client validation, and results display mode).
+  - `lib/question-registry.ts`: Single source of truth for all 9 question types (labels, icons, default settings/options, client validation, and results display mode).
   - `lib/api.ts`: Typed fetch client with `ApiError` handling for FastAPI `detail` and `field_errors`.
   - `components/`: Reusable UI primitives (`ui/`), workspace dashboard (`dashboard/`), 3-column builder (`builder/`), respondent runner (`respondent/`), results views (`results/`), and marketing chrome (`marketing/`).
 
@@ -109,14 +113,18 @@ npm run lint
 
 ## Database Schema
 
-Six normalized SQLite tables with `PRAGMA foreign_keys=ON`:
+Eight SQLite tables with `PRAGMA foreign_keys=ON`:
 
-1. **`users`**: Default demo creator (`id`, `name`, `email`, `created_at`).
+1. **`users`**: Creator accounts (`id`, `name`, `email` unique, `password_hash` bcrypt, `workspace_name` nullable, `created_at`).
 2. **`forms`**: Form metadata, `slug` (unique), `status` (`draft` | `published`), JSON configs (`theme`, `welcome_screen`, `thankyou`, `settings`), frozen `published_snapshot` JSON, `views`, timestamps.
-3. **`questions`**: Ordered per form (`id`, `form_id`, `type`, `title`, `description`, `required`, `position`, `settings` JSON, `deleted_at`).
+3. **`questions`**: Ordered per form (`id`, `form_id`, `type`, `title`, `description`, `required`, `position`, `settings` JSON, `logic` JSON, `deleted_at`).
 4. **`question_options`**: Choice/dropdown options (`id`, `question_id`, `label`, `position`, `deleted_at`).
 5. **`responses`**: Respondent sessions (`id`, `form_id`, `started_at`, `submitted_at`). Created lazily on first answer.
 6. **`answers`**: Individual question answers (`id`, `response_id`, `question_id`, `value` JSON, `updated_at`).
+7. **`uploaded_files`**: Respondent uploads (`id`, `form_id`, `question_id`, `original_filename`, `stored_filename`, `content_type`, `size_bytes`, `created_at`). File answers store only a reference; name/size/type are always taken from this table.
+8. **`app_meta`**: Key/value flags such as "demo data already seeded".
+
+New columns are added by `ensure_sqlite_migrations` with additive `ALTER TABLE ... ADD COLUMN`, so existing databases keep working.
 
 **Integrity rules**:
 - `published_snapshot` isolates draft builder edits from live `/to/[slug]` respondents until republished.
@@ -129,6 +137,9 @@ Six normalized SQLite tables with `PRAGMA foreign_keys=ON`:
 | Group | Endpoint | Description |
 | :--- | :--- | :--- |
 | Health | `GET /api/health` | Service status check |
+| Auth | `POST /api/auth/signup` & `/login`, `GET /api/auth/me` | Email/password accounts with JWT bearer tokens |
+| Account | `PATCH /api/account/workspace` | Rename the signed-in user's workspace |
+| Account | `GET /api/account/members` & `/usage` | Members list (owner only) and Free-plan response usage |
 | Forms | `GET /api/forms` | List forms with `search`, `sort`, `order` |
 | Forms | `POST /api/forms` | Create a new draft form |
 | Forms | `GET / PATCH / DELETE /api/forms/{id}` | Read, update config/slug, or delete form |
@@ -141,10 +152,14 @@ Six normalized SQLite tables with `PRAGMA foreign_keys=ON`:
 | Public | `POST /api/public/forms/{slug}/responses` | Create response session on first answer |
 | Public | `PATCH /api/public/responses/{id}/answers` | Save partial answers (`409` if submitted) |
 | Public | `POST /api/public/responses/{id}/submit` | Validate and lock submission (`409` on repeat) |
+| Public | `POST /api/public/forms/{slug}/upload?question_id=` | Upload a file for a file-upload question |
 | Results | `GET /api/forms/{id}/results/summary` | KPIs, funnel counts, per-question stats |
 | Results | `GET /api/forms/{id}/results/responses` | Paginated, searchable responses table |
 | Results | `GET /api/forms/{id}/results/responses/{rid}` | Full individual response breakdown |
 | Results | `GET /api/forms/{id}/results/export.csv` | Formula-safe CSV download |
+| Results | `GET /api/forms/{id}/results/files/{file_id}` | Owner-only download of an uploaded file |
+
+All `/api/forms/...` and `/api/account/...` routes require a bearer token and return `403` for forms owned by another user. `/api/public/...` routes need no login and only work for published forms. Public write routes (view, start, save, submit, upload) are rate limited per client and return `429` with `Retry-After` when exceeded; upload bodies over 26 MB are rejected with `413` while streaming.
 
 ---
 
@@ -167,6 +182,7 @@ The repository includes a root [`render.yaml`](./render.yaml) Blueprint configur
    - `JWT_SECRET` (auto-generated by `render.yaml` or set a strong random string)
    - `SEED_ON_START=true` (seeds demo forms once on first boot; recorded in `app_meta` so deleting demo forms later will not re-seed)
    - `CORS_ORIGINS=https://<your-vercel-app>.vercel.app` (update after deploying Vercel)
+   - `TRUST_PROXY_HEADERS=true` and `PUBLIC_RATE_LIMIT_PER_MINUTE=120` (already in `render.yaml`)
 5. Deploy and note the service URL, e.g. `https://typeform-api.onrender.com`.
 
 ### 2. Deploy the Frontend to Vercel

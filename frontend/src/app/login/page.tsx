@@ -13,7 +13,7 @@ import {
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
 import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
 import { ApiError, api } from "@/lib/api";
-import { DEMO_CREDENTIALS, FOOTER_DISCLAIMER } from "@/lib/constants";
+import { DEMO_CREDENTIALS, FOOTER_CREDIT, FOOTER_DISCLAIMER } from "@/lib/constants";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -284,7 +284,9 @@ export default function LoginPage(): React.ReactElement {
             </div>
           </div>
 
-          <p className="text-center text-[11px] text-ink-subtle pt-6">{FOOTER_DISCLAIMER}</p>
+          <p className="text-center text-[11px] text-ink-subtle pt-6">
+            {FOOTER_DISCLAIMER} · {FOOTER_CREDIT}
+          </p>
         </main>
 
         {/* Right: Dark Showcase Panel */}

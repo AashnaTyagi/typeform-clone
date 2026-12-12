@@ -17,7 +17,7 @@ import {
 import { getInitials, useAuth } from "@/components/auth/AuthProvider";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
 import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
-import { APP_NAME, FOOTER_DISCLAIMER } from "@/lib/constants";
+import { APP_NAME, FOOTER_CREDIT, FOOTER_DISCLAIMER } from "@/lib/constants";
 
 type DropdownKey = "platform" | "solutions" | "resources" | null;
 
@@ -662,7 +662,7 @@ export function PublicFooter(): React.ReactElement {
               TF
             </span>
             <span>
-              <strong className="font-semibold text-white">{APP_NAME}</strong> · {FOOTER_DISCLAIMER}
+              <strong className="font-semibold text-white">{APP_NAME}</strong> · {FOOTER_DISCLAIMER} · {FOOTER_CREDIT}
             </span>
           </div>
           <div className="flex items-center gap-5">

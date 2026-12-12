@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import {
   DashboardSidebar,
@@ -26,6 +27,7 @@ import { api, ApiError } from "@/lib/api";
 import type { FormListItem, QuestionType } from "@/lib/types";
 
 export default function WorkspacePage(): React.ReactElement {
+  const router = useRouter();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("forms");
@@ -104,10 +106,10 @@ export default function WorkspacePage(): React.ReactElement {
         starter_type: starterType,
       });
       showToast("Form created", {
-        description: `“${created.title}” added as a draft.`,
+        description: `Opening builder for “${created.title}”.`,
         variant: "success",
       });
-      await fetchForms({ silent: true });
+      router.push(`/forms/${created.id}/create`);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Could not create form.";
       showToast("Create failed", { description: message, variant: "error" });

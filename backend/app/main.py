@@ -1,0 +1,50 @@
+"""FastAPI application entrypoint."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import get_settings
+from app.constants import APP_NAME
+from app.database import Base, SessionLocal, engine
+from app.routers import forms, health, public, questions, results
+from app.services.seed_service import seed_database_if_empty
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize SQLite schema and run idempotent seed on startup."""
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_database_if_empty(db)
+    yield
+
+
+def create_app() -> FastAPI:
+    """Construct and configure the FastAPI application."""
+    settings = get_settings()
+    application = FastAPI(
+        title=f"{APP_NAME} API",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    application.include_router(health.router)
+    application.include_router(forms.router)
+    application.include_router(questions.router)
+    application.include_router(public.router)
+    application.include_router(results.router)
+
+    return application
+
+
+app = create_app()

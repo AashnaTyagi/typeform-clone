@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: ["selector", '[data-creator-theme="dark"]'],
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -9,23 +10,23 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        appBg: "#F7F7F8",
-        marketingBg: "#FAF9FB",
-        surface: "#FFFFFF",
-        borderSubtle: "#EEEDEF",
+        appBg: "var(--bg-app)",
+        marketingBg: "var(--bg-marketing)",
+        surface: "var(--surface)",
+        borderSubtle: "var(--border-subtle)",
         primary: {
-          DEFAULT: "#3C323E",
-          hover: "#4C414E",
+          DEFAULT: "var(--primary)",
+          hover: "var(--primary-hover)",
         },
         ink: {
-          DEFAULT: "#2A222B",
-          muted: "#6E6770",
-          subtle: "#9A939C",
+          DEFAULT: "var(--text-main)",
+          muted: "var(--text-muted)",
+          subtle: "var(--text-subtle)",
         },
-        lilac: "#ECCFFA",
+        lilac: "var(--accent-lilac)",
         upgrade: {
-          DEFAULT: "#177767",
-          hover: "#136355",
+          DEFAULT: "var(--upgrade-green)",
+          hover: "var(--upgrade-green-hover)",
         },
       },
       fontFamily: {

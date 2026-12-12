@@ -10,8 +10,31 @@
   --primary: #3C323E;
   --primary-hover: #4C414E;
   --text-main: #2A222B;
+  --text-muted: #6E6770;
+  --text-subtle: #9A939C;
   --accent-lilac: #ECCFFA;
   --upgrade-green: #177767;
+  --upgrade-green-hover: #136355;
+  --scrollbar-thumb: #d7d4d9;
+  --scrollbar-thumb-hover: #b9b4bc;
+}
+
+html[data-creator-theme="dark"] {
+  --bg-app: #121015;
+  --bg-marketing: #16141A;
+  --surface: #1C1921;
+  --border-subtle: #2F2937;
+  --primary: #5D4B66;
+  --primary-hover: #705B7B;
+  --text-main: #F3F0F5;
+  --text-muted: #ABA3B2;
+  --text-subtle: #7C7484;
+  --accent-lilac: #493159;
+  --upgrade-green: #1B8A78;
+  --upgrade-green-hover: #167364;
+  --scrollbar-thumb: #3c3544;
+  --scrollbar-thumb-hover: #51485c;
+  color-scheme: dark;
 }
 
 body {
@@ -34,12 +57,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d7d4d9;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b9b4bc;
+  background: var(--scrollbar-thumb-hover);
 }
 
 @keyframes marquee-scroll {

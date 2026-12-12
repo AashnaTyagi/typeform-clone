@@ -106,7 +106,7 @@ export function PlaceholderTabContent({
             </div>
           </div>
 
-          <div className="rounded-card bg-gradient-to-br from-lilac/45 via-purple-50 to-amber-50 p-6 border border-borderSubtle space-y-3">
+          <div className="rounded-card bg-gradient-to-br from-lilac/45 via-purple-50 to-amber-50 dark:from-lilac/35 dark:via-[#241B2D] dark:to-[#29221A] p-6 border border-borderSubtle space-y-3">
             {[
               { icon: Workflow, label: "Form completed trigger" },
               { icon: Mail, label: "Send follow-up email" },
@@ -249,7 +249,7 @@ export function PlaceholderTabContent({
             </div>
           </div>
 
-          <div className="rounded-card border border-borderSubtle bg-gradient-to-br from-[#EFECE6] to-[#E3DFD3] p-6">
+          <div className="rounded-card border border-borderSubtle bg-gradient-to-br from-[#EFECE6] to-[#E3DFD3] dark:from-[#26222B] dark:to-[#1E1A23] p-6">
             <div className="rounded-control bg-surface border border-borderSubtle p-5 shadow-card">
               <div className="flex items-center justify-between text-[11px] text-ink-muted pb-3 border-b border-borderSubtle">
                 <span className="font-semibold text-ink">Brand Studio</span>
@@ -298,13 +298,13 @@ export function PlaceholderTabContent({
         <div className="rounded-card bg-gradient-to-br from-[#2A222B] to-[#4E3558] p-6 text-white">
           <div className="rounded-control bg-surface text-ink p-5 shadow-card">
             <div className="flex items-center gap-2 text-[12px] text-ink-muted">
-              <Compass className="h-4 w-4 text-purple-700" />
+              <Compass className="h-4 w-4 text-purple-700 dark:text-purple-300" />
               <span>Study Preview</span>
             </div>
             <p className="mt-2 text-[15px] font-medium">
               How do you evaluate new tools for your weekly workflow?
             </p>
-            <div className="mt-4 inline-flex items-center gap-1.5 text-[12px] text-purple-700 font-medium">
+            <div className="mt-4 inline-flex items-center gap-1.5 text-[12px] text-purple-700 dark:text-purple-300 font-medium">
               <Sparkles className="h-3.5 w-3.5" />
               Guided follow-ups (Coming Soon)
             </div>
@@ -369,7 +369,7 @@ export function BrandKitModal({
   return (
     <Modal open={open} onClose={onClose} maxWidthClass="max-w-md">
       <div className="text-center py-4">
-        <div className="mx-auto h-12 w-12 rounded-card bg-emerald-50 text-upgrade inline-flex items-center justify-center">
+        <div className="mx-auto h-12 w-12 rounded-card bg-emerald-50 dark:bg-emerald-950/50 text-upgrade inline-flex items-center justify-center">
           <Palette className="h-6 w-6" />
         </div>
         <h2 className="mt-4 text-[18px] font-semibold text-ink">Create brand kits</h2>

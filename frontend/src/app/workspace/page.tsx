@@ -242,7 +242,7 @@ export default function WorkspacePage(): React.ReactElement {
               {loadError && forms.length === 0 && !loading ? (
                 <div className="flex-1 p-6 sm:p-10 flex items-center justify-center">
                   <div className="max-w-md w-full rounded-card border border-borderSubtle bg-surface p-6 text-center shadow-soft">
-                    <div className="mx-auto h-10 w-10 rounded-card bg-red-50 text-red-600 inline-flex items-center justify-center">
+                    <div className="mx-auto h-10 w-10 rounded-card bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 inline-flex items-center justify-center">
                       <AlertCircle className="h-5 w-5" />
                     </div>
                     <h2 className="mt-3 text-[15px] font-semibold text-ink">

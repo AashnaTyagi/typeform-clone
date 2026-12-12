@@ -8,7 +8,7 @@ interface BadgeProps {
 
 const BADGE_CLASSES: Record<NonNullable<BadgeProps["variant"]>, string> = {
   neutral: "bg-appBg text-ink-muted border-borderSubtle",
-  published: "bg-emerald-50 text-upgrade border-emerald-200",
+  published: "bg-emerald-50 text-upgrade border-emerald-200 dark:bg-emerald-950/50 dark:border-emerald-800/60",
   draft: "bg-appBg text-ink-muted border-borderSubtle",
   lilac: "bg-lilac/45 text-ink border-lilac",
 };

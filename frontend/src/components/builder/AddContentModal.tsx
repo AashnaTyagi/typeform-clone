@@ -208,7 +208,7 @@ export function AddContentModal({
                               {extra.label}
                             </span>
                           </span>
-                          <span className="text-[10px] rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-upgrade font-medium shrink-0">
+                          <span className="text-[10px] rounded-full border border-emerald-200 bg-emerald-50 dark:border-emerald-800/60 dark:bg-emerald-950/50 px-1.5 py-0.5 text-upgrade font-medium shrink-0">
                             Soon
                           </span>
                         </button>

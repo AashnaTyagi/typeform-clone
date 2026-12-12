@@ -71,9 +71,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }): Reac
             item.variant === "success"
               ? "text-upgrade"
               : item.variant === "error"
-                ? "text-red-600"
+                ? "text-red-600 dark:text-red-400"
                 : item.variant === "comingSoon"
-                  ? "text-purple-700"
+                  ? "text-purple-700 dark:text-purple-300"
                   : "text-primary";
 
           return (

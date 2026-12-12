@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getInitials, useAuth } from "@/components/auth/AuthProvider";
+import { CreatorThemeToggle } from "@/components/theme/ThemeProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -205,6 +206,8 @@ export function BuilderHeader({
             </>
           )}
         </Button>
+
+        <CreatorThemeToggle />
 
         <button
           type="button"

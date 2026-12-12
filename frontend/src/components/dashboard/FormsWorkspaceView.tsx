@@ -388,7 +388,7 @@ export function FormsWorkspaceView({
               return (
                 <div
                   key={form.id}
-                  className="rounded-card border border-borderSubtle bg-surface px-4 py-3 shadow-soft hover:border-[#D9D5DC] transition-colors grid grid-cols-1 md:grid-cols-[minmax(220px,1fr)_110px_96px_96px_124px_96px_44px] items-center gap-3 md:gap-0"
+                  className="rounded-card border border-borderSubtle bg-surface px-4 py-3 shadow-soft hover:border-[#D9D5DC] dark:hover:border-[#443C4F] transition-colors grid grid-cols-1 md:grid-cols-[minmax(220px,1fr)_110px_96px_96px_124px_96px_44px] items-center gap-3 md:gap-0"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Link
@@ -479,7 +479,7 @@ export function FormsWorkspaceView({
             return (
               <div
                 key={form.id}
-                className="rounded-card border border-borderSubtle bg-surface p-5 shadow-soft hover:border-[#D9D5DC] transition-colors flex flex-col justify-between gap-4"
+                className="rounded-card border border-borderSubtle bg-surface p-5 shadow-soft hover:border-[#D9D5DC] dark:hover:border-[#443C4F] transition-colors flex flex-col justify-between gap-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <Link
@@ -685,7 +685,7 @@ function RowActionMenu({
           onClose();
           onDelete();
         }}
-        className="w-full px-3.5 py-2 text-left text-red-700 hover:bg-red-50 flex items-center gap-2.5"
+        className="w-full px-3.5 py-2 text-left text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center gap-2.5"
       >
         <Trash2 className="h-3.5 w-3.5" />
         Delete

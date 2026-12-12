@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { getInitials, useAuth } from "@/components/auth/AuthProvider";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
+import { CreatorThemeToggle } from "@/components/theme/ThemeProvider";
 import { useToast } from "@/components/ui/ToastProvider";
 import { DEMO_CREATOR } from "@/lib/constants";
 
@@ -144,6 +145,8 @@ export function DashboardTopBar({
           <span className="hidden md:inline">Brand kit</span>
         </button>
 
+        <CreatorThemeToggle />
+
         <div className="relative">
           <button
             type="button"
@@ -245,7 +248,7 @@ export function DashboardTopBar({
                     logout();
                     router.push("/login");
                   }}
-                  className="flex w-full px-3.5 py-2 text-left text-red-700 hover:bg-appBg items-center gap-2"
+                  className="flex w-full px-3.5 py-2 text-left text-red-700 dark:text-red-400 hover:bg-appBg items-center gap-2"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Log out

@@ -225,8 +225,8 @@ export function FormSettingsModal({
             </div>
           ) : section === "access" ? (
             <div className="space-y-4">
-              <div className="rounded-control border border-[#D4E3F6] bg-[#F5F9FF] px-3.5 py-2.5 flex items-center gap-2.5 text-[13px] text-ink">
-                <Lock className="h-4 w-4 text-[#3E6EA6] shrink-0" />
+              <div className="rounded-control border border-[#D4E3F6] bg-[#F5F9FF] dark:border-[#2F4668] dark:bg-[#192334] px-3.5 py-2.5 flex items-center gap-2.5 text-[13px] text-ink">
+                <Lock className="h-4 w-4 text-[#3E6EA6] dark:text-[#7FB0E8] shrink-0" />
                 <span>
                   Republish after saving access settings so live respondent links enforce them.
                 </span>

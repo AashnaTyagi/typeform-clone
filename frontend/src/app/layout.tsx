@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Inter, JetBrains_Mono, Newsreader } from "next/font/google";
 import React from "react";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { CreatorThemeProvider } from "@/components/theme/ThemeProvider";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import { APP_NAME } from "@/lib/constants";
 import "./globals.css";
@@ -35,6 +36,8 @@ export const metadata: Metadata = {
   description: "Build and share conversational one-question-at-a-time forms.",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var p=window.location.pathname||'';if(p.indexOf('/workspace')===0||p.indexOf('/forms')===0){var s=localStorage.getItem('typeform_creator_theme')||'system';var r=s==='dark'||s==='light'?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.creatorTheme=r;}}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -43,12 +46,18 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${inter.variable} ${newsreader.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-appBg text-ink font-sans antialiased">
-        <AuthProvider>
-          <ToastProvider>{children}</ToastProvider>
-        </AuthProvider>
+        <CreatorThemeProvider>
+          <AuthProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </AuthProvider>
+        </CreatorThemeProvider>
       </body>
     </html>
   );

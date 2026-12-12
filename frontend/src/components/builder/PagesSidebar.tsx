@@ -110,7 +110,7 @@ export function PagesSidebar({
                 : "border-transparent hover:bg-appBg/60"
             }`}
           >
-            <span className="h-6 w-9 rounded-[5px] bg-[#EAE7EC] text-ink-muted inline-flex items-center justify-center shrink-0">
+            <span className="h-6 w-9 rounded-[5px] bg-[#EAE7EC] dark:bg-appBg text-ink-muted inline-flex items-center justify-center shrink-0">
               <PanelTop className="h-3.5 w-3.5" />
             </span>
             <span className="flex-1 min-w-0">
@@ -208,7 +208,7 @@ export function PagesSidebar({
               : "border-transparent hover:bg-appBg/60"
           }`}
         >
-          <span className="h-6 px-2 rounded-[5px] bg-[#EAE7EC] text-ink text-[11px] font-semibold inline-flex items-center gap-1 shrink-0">
+          <span className="h-6 px-2 rounded-[5px] bg-[#EAE7EC] dark:bg-appBg text-ink text-[11px] font-semibold inline-flex items-center gap-1 shrink-0">
             <Flag className="h-3 w-3" />
             A
           </span>
@@ -315,7 +315,7 @@ function SortableQuestionRow({
           }}
           aria-label={`Delete question ${index + 1}`}
           title="Delete"
-          className="p-1 rounded text-ink-muted hover:text-red-600 hover:bg-red-50 transition-colors"
+          className="p-1 rounded text-ink-muted hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
         >
           <Trash2 className="h-3 w-3" />
         </button>

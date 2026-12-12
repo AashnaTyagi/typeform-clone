@@ -1,0 +1,37 @@
+# Reference materials & local rules
+references/
+AGENTS.md
+antigravity-prompt.md
+.agents/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Python / Backend
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+node_modules/
+.next/
+dist/
+build/
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+*.log
+
+docs/

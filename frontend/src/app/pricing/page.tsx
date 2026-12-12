@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronDown, Info, X } from "lucide-react";
 import { PublicFooter } from "@/components/marketing/MarketingChrome";
+import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
 import { useToast } from "@/components/ui/ToastProvider";
 import { APP_NAME } from "@/lib/constants";
 
@@ -343,13 +344,16 @@ export default function PricingPage(): React.ReactElement {
           })}
         </nav>
 
-        <Link
-          href="/workspace"
-          aria-label="Close pricing and return to workspace"
-          className="p-1.5 rounded-control hover:bg-appBg text-ink-muted hover:text-ink transition-colors"
-        >
-          <X className="h-5 w-5" />
-        </Link>
+        <div className="flex items-center gap-1">
+          <MarketingThemeToggle />
+          <Link
+            href="/workspace"
+            aria-label="Close pricing and return to workspace"
+            className="p-1.5 rounded-control hover:bg-appBg text-ink-muted hover:text-ink transition-colors"
+          >
+            <X className="h-5 w-5" />
+          </Link>
+        </div>
       </header>
 
       {/* Main Split Body */}

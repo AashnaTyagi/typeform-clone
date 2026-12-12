@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { getInitials, useAuth } from "@/components/auth/AuthProvider";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
+import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
 import { APP_NAME, FOOTER_DISCLAIMER } from "@/lib/constants";
 
 type DropdownKey = "platform" | "solutions" | "resources" | null;
@@ -164,6 +165,7 @@ export function PublicNavbar({ onOpenContactSales }: PublicNavbarProps): React.R
           </div>
 
           <div className="flex items-center gap-2.5">
+            <MarketingThemeToggle />
             {!loading && user ? (
               <div className="relative flex items-center gap-2.5">
                 <Link

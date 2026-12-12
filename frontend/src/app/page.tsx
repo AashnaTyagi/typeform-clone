@@ -339,7 +339,7 @@ export default function MarketingHomePage(): React.ReactElement {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
             <article className="space-y-4">
-              <div className="h-60 rounded-card bg-[#FDF1C9] p-7 flex flex-col justify-center">
+              <div data-keep-light className="h-60 rounded-card bg-[#FDF1C9] p-7 flex flex-col justify-center">
                 <p className="text-[20px] font-medium text-ink leading-snug">
                   What email address can we reach you at?
                 </p>
@@ -362,7 +362,7 @@ export default function MarketingHomePage(): React.ReactElement {
             </article>
 
             <article className="space-y-4">
-              <div className="h-60 rounded-card bg-[#E8CAF8] p-7 flex flex-col justify-center space-y-3">
+              <div data-keep-light className="h-60 rounded-card bg-[#E8CAF8] p-7 flex flex-col justify-center space-y-3">
                 <p className="text-[20px] font-medium text-ink">How can we help you?</p>
                 <div className="space-y-2">
                   <div className="rounded-[6px] border border-[#7E5B96] bg-[#DEC0F0] px-3.5 py-2 text-[14px] text-ink">
@@ -388,7 +388,7 @@ export default function MarketingHomePage(): React.ReactElement {
             </article>
 
             <article className="space-y-4">
-              <div className="h-60 rounded-card bg-[#F7ECF8] p-7 flex flex-col justify-center space-y-4">
+              <div data-keep-light className="h-60 rounded-card bg-[#F7ECF8] p-7 flex flex-col justify-center space-y-4">
                 <p className="text-[20px] font-medium text-ink leading-snug">
                   How would you rate the delivery?
                 </p>

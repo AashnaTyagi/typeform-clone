@@ -36,7 +36,7 @@ export const metadata: Metadata = {
   description: "Build and share conversational one-question-at-a-time forms.",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var p=window.location.pathname||'';if(p.indexOf('/workspace')===0||p.indexOf('/forms')===0){var s=localStorage.getItem('typeform_creator_theme')||'system';var r=s==='dark'||s==='light'?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.creatorTheme=r;}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var p=window.location.pathname||'';var m=p==='/'||p.indexOf('/pricing')===0||p.indexOf('/login')===0||p.indexOf('/signup')===0;if(m||p.indexOf('/workspace')===0||p.indexOf('/forms')===0||p.indexOf('/organization')===0){var s=localStorage.getItem('typeform_creator_theme')||'system';var r=s==='dark'||s==='light'?s:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.creatorTheme=r;if(m){document.documentElement.dataset.site='marketing';}}}catch(e){}})();`;
 
 export default function RootLayout({
   children,

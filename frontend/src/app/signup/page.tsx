@@ -11,6 +11,7 @@ import {
   MicrosoftMark,
 } from "@/components/auth/AuthShowcasePanel";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
+import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
 import { ApiError, api } from "@/lib/api";
 import { FOOTER_DISCLAIMER } from "@/lib/constants";
 
@@ -116,6 +117,7 @@ export default function SignupPage(): React.ReactElement {
             >
               Log in
             </Link>
+            <MarketingThemeToggle />
           </div>
         </div>
 

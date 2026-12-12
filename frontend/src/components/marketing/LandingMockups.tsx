@@ -5,7 +5,7 @@ import { Calendar, Check, CreditCard, Link2, Mail, Sparkles, Star, X } from "luc
 
 export function HeroDeviceMockup(): React.ReactElement {
   return (
-    <div className="relative rounded-tl-[24px] rounded-tr-[24px] border-[10px] border-b-0 border-[#2F2B30] bg-white shadow-popover overflow-hidden">
+    <div data-keep-light className="relative rounded-tl-[24px] rounded-tr-[24px] border-[10px] border-b-0 border-[#2F2B30] bg-white shadow-popover overflow-hidden">
       {/* Top browser/builder strip */}
       <div className="h-11 border-b border-borderSubtle bg-white px-4 flex items-center justify-between text-[11px] text-ink-muted">
         <div className="flex items-center gap-2">
@@ -202,7 +202,7 @@ export function DataTypeCardVisual({
   }
 
   return (
-    <div className="relative pt-5">
+    <div data-keep-light className="relative pt-5">
       <div className="absolute left-1/2 -translate-x-1/2 top-0 z-10 inline-flex items-center gap-2 rounded-card bg-white px-4 py-2 shadow-popover border border-borderSubtle text-[13px] font-medium text-ink">
         <span className="h-6 w-6 rounded-[6px] bg-[#F3E8FF] text-[#6B21A8] inline-flex items-center justify-center">
           <CreditCard className="h-3.5 w-3.5" />
@@ -242,7 +242,7 @@ export function DataTypeCardVisual({
 
 export function BuilderPreviewMockup(): React.ReactElement {
   return (
-    <div className="relative pt-7 pb-4">
+    <div data-keep-light className="relative pt-7 pb-4">
       {/* Floating badges */}
       <div className="absolute left-0 top-0 z-10 flex items-center gap-2">
         <div className="rounded-card bg-white border border-borderSubtle shadow-popover px-4 py-3 text-[12px] font-bold tracking-wider text-ink">
@@ -282,7 +282,7 @@ export function BuilderPreviewMockup(): React.ReactElement {
 
 export function RecallPreviewMockup(): React.ReactElement {
   return (
-    <div className="relative pt-10">
+    <div data-keep-light className="relative pt-10">
       <div className="rounded-card bg-white border border-borderSubtle shadow-popover px-5 py-4 max-w-[260px] mb-[-28px] relative z-10">
         <p className="text-[15px] text-ink leading-relaxed">
           Great,{" "}
@@ -318,7 +318,7 @@ export function RecallPreviewMockup(): React.ReactElement {
 
 export function TemplatesCalendarMockup(): React.ReactElement {
   return (
-    <div className="relative pt-5">
+    <div data-keep-light className="relative pt-5">
       <div className="absolute right-4 top-0 z-10 inline-flex items-center gap-2 rounded-card bg-white border border-borderSubtle shadow-popover px-4 py-2.5 text-[13px] font-semibold text-ink">
         <span className="h-6 w-6 rounded-full bg-[#006BFF]/10 text-[#006BFF] inline-flex items-center justify-center">
           <Calendar className="h-3.5 w-3.5" />
@@ -375,7 +375,7 @@ export function TemplatesCalendarMockup(): React.ReactElement {
 
 export function ShareMockup(): React.ReactElement {
   return (
-    <div className="rounded-[18px] bg-gradient-to-br from-[#C084FC] to-[#A855F7] p-6 pb-0 pt-10 relative overflow-hidden shadow-card">
+    <div data-keep-light className="rounded-[18px] bg-gradient-to-br from-[#C084FC] to-[#A855F7] p-6 pb-0 pt-10 relative overflow-hidden shadow-card">
       <div className="mx-auto w-fit mb-[-16px] relative z-10 rounded-card bg-white shadow-popover px-5 py-3 flex items-center gap-2 text-[14px] font-semibold text-ink">
         <Link2 className="h-4 w-4 text-ink" />
         <span>Copy Link</span>
@@ -428,7 +428,7 @@ export function ShareMockup(): React.ReactElement {
 
 export function ResultsMockup(): React.ReactElement {
   return (
-    <div className="rounded-[18px] bg-gradient-to-br from-[#C084FC] to-[#A855F7] p-6 pb-0 pt-8 shadow-card">
+    <div data-keep-light className="rounded-[18px] bg-gradient-to-br from-[#C084FC] to-[#A855F7] p-6 pb-0 pt-8 shadow-card">
       <div className="rounded-t-[12px] bg-white p-5 shadow-popover space-y-4">
         <div className="flex items-center justify-between">
           <div className="rounded-card border border-borderSubtle bg-white shadow-soft px-3.5 py-2 inline-flex items-center gap-2 text-[12px] font-semibold text-ink">
@@ -484,7 +484,7 @@ export function ResultsMockup(): React.ReactElement {
 
 export function BuildPickerMockup(): React.ReactElement {
   return (
-    <div className="rounded-[18px] bg-gradient-to-br from-[#C084FC] to-[#A855F7] p-6 pb-0 pt-8 shadow-card">
+    <div data-keep-light className="rounded-[18px] bg-gradient-to-br from-[#C084FC] to-[#A855F7] p-6 pb-0 pt-8 shadow-card">
       <div className="rounded-t-[12px] bg-white p-5 shadow-popover space-y-4">
         <div className="flex items-center justify-end gap-4 text-[11px] text-ink-muted border-b border-borderSubtle pb-2">
           <span className="font-semibold text-ink border-b-2 border-ink pb-0.5">Create</span>

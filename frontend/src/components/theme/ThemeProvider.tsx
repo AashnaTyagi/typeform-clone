@@ -18,7 +18,21 @@ const CreatorThemeContext = createContext<CreatorThemeContextValue | null>(null)
 
 function isCreatorRoute(pathname: string | null): boolean {
   if (!pathname) return false;
-  return pathname.startsWith("/workspace") || pathname.startsWith("/forms");
+  return (
+    pathname.startsWith("/workspace") ||
+    pathname.startsWith("/forms") ||
+    pathname.startsWith("/organization")
+  );
+}
+
+function isMarketingRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return (
+    pathname === "/" ||
+    pathname.startsWith("/pricing") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/signup")
+  );
 }
 
 function getSystemTheme(): "light" | "dark" {
@@ -60,10 +74,16 @@ export function CreatorThemeProvider({
 
   useEffect(() => {
     if (!hydrated) return;
-    if (isCreatorRoute(pathname)) {
-      document.documentElement.dataset.creatorTheme = resolved;
+    const root = document.documentElement;
+    if (isCreatorRoute(pathname) || isMarketingRoute(pathname)) {
+      root.dataset.creatorTheme = resolved;
     } else {
-      delete document.documentElement.dataset.creatorTheme;
+      delete root.dataset.creatorTheme;
+    }
+    if (isMarketingRoute(pathname)) {
+      root.dataset.site = "marketing";
+    } else {
+      delete root.dataset.site;
     }
   }, [hydrated, pathname, resolved]);
 
@@ -128,6 +148,23 @@ export function CreatorThemeToggle(): React.ReactElement {
       ) : (
         <Sun className="h-4 w-4" />
       )}
+    </button>
+  );
+}
+
+export function MarketingThemeToggle(): React.ReactElement {
+  const { resolved, setPreference } = useCreatorTheme();
+
+  return (
+    <button
+      type="button"
+      onClick={() => setPreference(resolved === "dark" ? "light" : "dark")}
+      aria-label="Toggle theme"
+      title="Toggle theme"
+      className="h-9 w-9 shrink-0 rounded-control text-ink-muted hover:text-ink hover:bg-appBg inline-flex items-center justify-center transition-colors"
+    >
+      <Sun className="h-4 w-4 hidden dark:block" aria-hidden="true" />
+      <Moon className="h-4 w-4 dark:hidden" aria-hidden="true" />
     </button>
   );
 }

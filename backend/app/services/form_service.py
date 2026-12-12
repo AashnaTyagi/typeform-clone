@@ -13,6 +13,7 @@ from app.constants import (
     DEFAULT_FORM_SETTINGS,
     DEFAULT_THANKYOU_SCREEN,
     DEFAULT_THEME,
+    DEFAULT_USER_DEMO_PASSWORD,
     DEFAULT_USER_EMAIL,
     DEFAULT_USER_ID,
     DEFAULT_USER_NAME,
@@ -20,6 +21,7 @@ from app.constants import (
     QUESTION_TYPE_REGISTRY,
 )
 from app.models import Form, Question, QuestionOption, Response, User
+from app.services.auth_service import hash_password
 from app.schemas.form import (
     FormCreateRequest,
     FormDetailResponse,
@@ -39,14 +41,22 @@ def _utcnow() -> datetime:
 
 
 def ensure_default_user(db: Session) -> User:
-    """Ensure the default demo creator exists."""
+    """Ensure the default demo creator exists and has a valid password hash."""
     user = db.get(User, DEFAULT_USER_ID)
+    if not user:
+        user = db.scalar(select(User).where(User.email == DEFAULT_USER_EMAIL))
     if user:
+        if not user.password_hash:
+            user.password_hash = hash_password(DEFAULT_USER_DEMO_PASSWORD)
+            db.commit()
+            db.refresh(user)
         return user
-    existing = db.scalar(select(User).where(User.email == DEFAULT_USER_EMAIL))
-    if existing:
-        return existing
-    user = User(id=DEFAULT_USER_ID, name=DEFAULT_USER_NAME, email=DEFAULT_USER_EMAIL)
+    user = User(
+        id=DEFAULT_USER_ID,
+        name=DEFAULT_USER_NAME,
+        email=DEFAULT_USER_EMAIL,
+        password_hash=hash_password(DEFAULT_USER_DEMO_PASSWORD),
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -67,7 +77,7 @@ def generate_unique_slug(db: Session, title: str) -> str:
     return candidate
 
 
-def _get_form_or_404(db: Session, form_id: str) -> Form:
+def _get_form_or_404(db: Session, form_id: str, *, user_id: str | None = None) -> Form:
     form = db.scalar(
         select(Form)
         .options(
@@ -77,6 +87,8 @@ def _get_form_or_404(db: Session, form_id: str) -> Form:
     )
     if not form:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    if user_id is not None and form.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this form.")
     return form
 
 
@@ -166,13 +178,14 @@ def _to_detail_response(form: Form) -> FormDetailResponse:
 def list_forms(
     db: Session,
     *,
+    user_id: str | None = None,
     search: str | None = None,
     sort: str = "updated_at",
     order: str = "desc",
 ) -> list[FormListItem]:
-    """List forms with response counts, completion rates, search, and sort."""
-    user = ensure_default_user(db)
-    stmt = select(Form).where(Form.user_id == user.id)
+    """List forms owned by the signed-in user with counts, search, and sort."""
+    owner_id = user_id if user_id is not None else ensure_default_user(db).id
+    stmt = select(Form).where(Form.user_id == owner_id)
     if search and search.strip():
         pattern = f"%{search.strip()}%"
         stmt = stmt.where(Form.title.ilike(pattern))
@@ -238,11 +251,11 @@ def list_forms(
     return items
 
 
-def create_form(db: Session, payload: FormCreateRequest) -> FormDetailResponse:
+def create_form(db: Session, payload: FormCreateRequest, *, user_id: str | None = None) -> FormDetailResponse:
     """Create a new draft form with one starter question."""
-    user = ensure_default_user(db)
+    owner_id = user_id if user_id is not None else ensure_default_user(db).id
     form = Form(
-        user_id=user.id,
+        user_id=owner_id,
         title=payload.title,
         slug=generate_unique_slug(db, payload.title),
         status="draft",
@@ -275,14 +288,20 @@ def create_form(db: Session, payload: FormCreateRequest) -> FormDetailResponse:
     return _to_detail_response(_get_form_or_404(db, form.id))
 
 
-def get_form(db: Session, form_id: str) -> FormDetailResponse:
+def get_form(db: Session, form_id: str, *, user_id: str | None = None) -> FormDetailResponse:
     """Return full form definition for builder/editor."""
-    return _to_detail_response(_get_form_or_404(db, form_id))
+    return _to_detail_response(_get_form_or_404(db, form_id, user_id=user_id))
 
 
-def update_form(db: Session, form_id: str, payload: FormUpdateRequest) -> FormDetailResponse:
+def update_form(
+    db: Session,
+    form_id: str,
+    payload: FormUpdateRequest,
+    *,
+    user_id: str | None = None,
+) -> FormDetailResponse:
     """Update form metadata, slug, theme, welcome screen, thank-you screen, or settings."""
-    form = _get_form_or_404(db, form_id)
+    form = _get_form_or_404(db, form_id, user_id=user_id)
 
     if payload.title is not None:
         form.title = payload.title
@@ -298,14 +317,14 @@ def update_form(db: Session, form_id: str, payload: FormUpdateRequest) -> FormDe
     if payload.thankyou is not None:
         form.thankyou = payload.thankyou.model_dump()
     if payload.settings is not None:
-        form.settings = payload.settings.model_dump()
+        form.settings = payload.settings.model_dump(mode="json")
 
     form.updated_at = _utcnow()
     db.commit()
     return _to_detail_response(_get_form_or_404(db, form.id))
 
 
-def delete_form(db: Session, form_id: str) -> None:
+def delete_form(db: Session, form_id: str, *, user_id: str | None = None) -> None:
     """Delete a form and all its responses/answers/questions safely.
 
     Because answers.question_id uses ON DELETE NO ACTION, deleting responses first
@@ -314,6 +333,8 @@ def delete_form(db: Session, form_id: str) -> None:
     form = db.get(Form, form_id)
     if not form:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    if user_id is not None and form.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this form.")
 
     responses = list(db.scalars(select(Response).where(Response.form_id == form_id)))
     for resp in responses:
@@ -324,9 +345,9 @@ def delete_form(db: Session, form_id: str) -> None:
     db.commit()
 
 
-def duplicate_form(db: Session, form_id: str) -> FormDetailResponse:
+def duplicate_form(db: Session, form_id: str, *, user_id: str | None = None) -> FormDetailResponse:
     """Duplicate an existing form and its active questions/options into a new draft."""
-    source = _get_form_or_404(db, form_id)
+    source = _get_form_or_404(db, form_id, user_id=user_id)
     copy_title = f"{source.title} (Copy)"[:255]
 
     new_form = Form(
@@ -364,9 +385,9 @@ def duplicate_form(db: Session, form_id: str) -> FormDetailResponse:
     return _to_detail_response(_get_form_or_404(db, new_form.id))
 
 
-def publish_form(db: Session, form_id: str) -> FormDetailResponse:
+def publish_form(db: Session, form_id: str, *, user_id: str | None = None) -> FormDetailResponse:
     """Capture an immutable published_snapshot and mark the form published."""
-    form = _get_form_or_404(db, form_id)
+    form = _get_form_or_404(db, form_id, user_id=user_id)
     active = _active_questions(form)
     if not active:
         raise HTTPException(
@@ -383,9 +404,9 @@ def publish_form(db: Session, form_id: str) -> FormDetailResponse:
     return _to_detail_response(_get_form_or_404(db, form.id))
 
 
-def unpublish_form(db: Session, form_id: str) -> FormDetailResponse:
+def unpublish_form(db: Session, form_id: str, *, user_id: str | None = None) -> FormDetailResponse:
     """Revert form status to draft so public links stop accepting responses."""
-    form = _get_form_or_404(db, form_id)
+    form = _get_form_or_404(db, form_id, user_id=user_id)
     form.status = "draft"
     form.updated_at = _utcnow()
     db.commit()

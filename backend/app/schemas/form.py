@@ -30,12 +30,25 @@ class ThankYouConfig(BaseModel):
 
 
 class FormSettingsConfig(BaseModel):
-    """Focused form display settings."""
+    """Focused form display and access settings."""
 
     show_progress_bar: bool = True
     show_navigation_arrows: bool = True
     show_question_number: bool = True
     confirm_button_text: str = Field(default="OK", min_length=1, max_length=40)
+    hide_branding: bool = False
+    free_navigation: bool = False
+    closes_at: datetime | None = None
+    max_responses: int | None = Field(default=None, ge=1, le=1_000_000)
+    closed_message: str | None = Field(default=None, max_length=500)
+
+    @field_validator("closed_message")
+    @classmethod
+    def normalize_closed_message(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
 
 
 class QuestionOptionOut(BaseModel):

@@ -84,11 +84,24 @@ def _normalize_settings(q_type: str, incoming: dict[str, Any] | None) -> dict[st
     return merged
 
 
-def create_question(db: Session, form_id: str, payload: QuestionCreateRequest) -> QuestionOut:
-    """Create a new question on a form, shifting positions if inserted mid-list."""
+def _get_owned_form_or_error(db: Session, form_id: str, user_id: str | None) -> Form:
     form = db.get(Form, form_id)
     if not form:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    if user_id is not None and form.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this form.")
+    return form
+
+
+def create_question(
+    db: Session,
+    form_id: str,
+    payload: QuestionCreateRequest,
+    *,
+    user_id: str | None = None,
+) -> QuestionOut:
+    """Create a new question on a form, shifting positions if inserted mid-list."""
+    form = _get_owned_form_or_error(db, form_id, user_id)
 
     active_questions = list(
         db.scalars(
@@ -136,11 +149,11 @@ def update_question(
     form_id: str,
     question_id: str,
     payload: QuestionUpdateRequest,
+    *,
+    user_id: str | None = None,
 ) -> QuestionOut:
     """Update question fields, or soft-delete & replace if type changes on an answered question."""
-    form = db.get(Form, form_id)
-    if not form:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    form = _get_owned_form_or_error(db, form_id, user_id)
 
     question = _get_active_question_or_404(db, form_id, question_id)
     now = _utcnow()
@@ -223,11 +236,15 @@ def update_question(
     return _serialize_question(_get_active_question_or_404(db, form_id, question.id))
 
 
-def delete_question(db: Session, form_id: str, question_id: str) -> None:
+def delete_question(
+    db: Session,
+    form_id: str,
+    question_id: str,
+    *,
+    user_id: str | None = None,
+) -> None:
     """Soft-delete a question and its options, then re-compact positions."""
-    form = db.get(Form, form_id)
-    if not form:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    form = _get_owned_form_or_error(db, form_id, user_id)
 
     question = _get_active_question_or_404(db, form_id, question_id)
     now = _utcnow()
@@ -254,11 +271,15 @@ def delete_question(db: Session, form_id: str, question_id: str) -> None:
     db.commit()
 
 
-def reorder_questions(db: Session, form_id: str, payload: QuestionReorderRequest) -> list[QuestionOut]:
+def reorder_questions(
+    db: Session,
+    form_id: str,
+    payload: QuestionReorderRequest,
+    *,
+    user_id: str | None = None,
+) -> list[QuestionOut]:
     """Persist new question order transactionally."""
-    form = db.get(Form, form_id)
-    if not form:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    form = _get_owned_form_or_error(db, form_id, user_id)
 
     active = list(
         db.scalars(

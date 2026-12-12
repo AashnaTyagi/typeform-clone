@@ -267,3 +267,186 @@ def test_public_snapshot_isolation_view_tracking_validation_and_post_submit_lock
     csv_res = client.get(f"/api/forms/{fid}/results/export.csv")
     assert csv_res.status_code == 200
     assert "'=HYPERLINK" in csv_res.text
+
+
+def test_auth_signup_login_me_and_cross_user_isolation(
+    anon_client: TestClient,
+) -> None:
+    # Protected endpoints require authentication
+    assert anon_client.get("/api/forms").status_code == 401
+    assert anon_client.get("/api/auth/me").status_code == 401
+
+    # Public form endpoints stay open without authentication
+    pub_open = anon_client.get("/api/public/forms/event-registration")
+    assert pub_open.status_code == 200
+
+    # Signup creates a new user and returns a valid JWT
+    signup_res = anon_client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Alice Tester",
+            "email": "Alice@Example.com",
+            "password": "secure-password-1",
+        },
+    )
+    assert signup_res.status_code == 201
+    signup_body = signup_res.json()
+    assert signup_body["token_type"] == "bearer"
+    assert signup_body["user"]["email"] == "alice@example.com"
+    alice_headers = {"Authorization": f"Bearer {signup_body['access_token']}"}
+
+    # Duplicate email rejected (case-insensitive)
+    dup_res = anon_client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Alice Again",
+            "email": "alice@example.com",
+            "password": "secure-password-2",
+        },
+    )
+    assert dup_res.status_code == 409
+
+    # Wrong password rejected
+    bad_login = anon_client.post(
+        "/api/auth/login",
+        json={"email": "alice@example.com", "password": "wrong-password"},
+    )
+    assert bad_login.status_code == 401
+
+    # Valid login succeeds & /api/auth/me resolves current user
+    ok_login = anon_client.post(
+        "/api/auth/login",
+        json={"email": "alice@example.com", "password": "secure-password-1"},
+    )
+    assert ok_login.status_code == 200
+    alice_token = ok_login.json()["access_token"]
+    me_res = anon_client.get("/api/auth/me", headers={"Authorization": f"Bearer {alice_token}"})
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "alice@example.com"
+
+    # Alice sees 0 forms initially (seeded forms belong to creator@example.com)
+    assert anon_client.get("/api/forms", headers=alice_headers).json() == []
+    alice_form = anon_client.post(
+        "/api/forms",
+        json={"title": "Alice Private Form"},
+        headers=alice_headers,
+    ).json()
+    alice_fid = alice_form["id"]
+
+    # Second user Bob signs up and cannot access Alice's form or results
+    bob_signup = anon_client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Bob Reviewer",
+            "email": "bob@example.com",
+            "password": "bob-password-1",
+        },
+    )
+    assert bob_signup.status_code == 201
+    bob_headers = {"Authorization": f"Bearer {bob_signup.json()['access_token']}"}
+
+    assert anon_client.get(f"/api/forms/{alice_fid}", headers=bob_headers).status_code == 403
+    assert (
+        anon_client.patch(
+            f"/api/forms/{alice_fid}",
+            json={"title": "Hijacked"},
+            headers=bob_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        anon_client.post(
+            f"/api/forms/{alice_fid}/questions",
+            json={"type": "short_text", "title": "Injected"},
+            headers=bob_headers,
+        ).status_code
+        == 403
+    )
+    assert (
+        anon_client.get(f"/api/forms/{alice_fid}/results/summary", headers=bob_headers).status_code
+        == 403
+    )
+    assert anon_client.delete(f"/api/forms/{alice_fid}", headers=bob_headers).status_code == 403
+
+
+def test_form_settings_persistence_and_public_enforcement(
+    client: TestClient,
+) -> None:
+    created = client.post("/api/forms", json={"title": "Access Limits Form"}).json()
+    fid = created["id"]
+    qid = created["questions"][0]["id"]
+
+    # Persist hide_branding, free_navigation, max_responses=1, and custom closed_message
+    patch_res = client.patch(
+        f"/api/forms/{fid}",
+        json={
+            "settings": {
+                "show_progress_bar": True,
+                "show_navigation_arrows": True,
+                "show_question_number": True,
+                "confirm_button_text": "Continue",
+                "hide_branding": True,
+                "free_navigation": True,
+                "closes_at": None,
+                "max_responses": 1,
+                "closed_message": "Sorry, all spots are taken.",
+            }
+        },
+    )
+    assert patch_res.status_code == 200
+    saved_settings = patch_res.json()["settings"]
+    assert saved_settings["hide_branding"] is True
+    assert saved_settings["free_navigation"] is True
+    assert saved_settings["max_responses"] == 1
+    assert saved_settings["closed_message"] == "Sorry, all spots are taken."
+
+    pub = client.post(f"/api/forms/{fid}/publish").json()
+    slug = pub["slug"]
+
+    # First respondent succeeds
+    pub_get = client.get(f"/api/public/forms/{slug}")
+    assert pub_get.status_code == 200
+    assert pub_get.json()["settings"]["hide_branding"] is True
+    assert pub_get.json()["settings"]["free_navigation"] is True
+
+    started = client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": qid, "value": "First respondent"}]},
+    )
+    assert started.status_code == 201
+    rid = started.json()["response_id"]
+    assert client.post(f"/api/public/responses/{rid}/submit", json={"answers": []}).status_code == 200
+
+    # Second respondent hits max_responses limit with custom closed_message
+    blocked_get = client.get(f"/api/public/forms/{slug}")
+    assert blocked_get.status_code == 403
+    assert blocked_get.json()["detail"] == "Sorry, all spots are taken."
+
+    blocked_start = client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": qid, "value": "Second respondent"}]},
+    )
+    assert blocked_start.status_code == 403
+
+    # Raise max_responses and set a past closes_at date to verify close-date enforcement
+    client.patch(
+        f"/api/forms/{fid}",
+        json={
+            "settings": {
+                "show_progress_bar": True,
+                "show_navigation_arrows": True,
+                "show_question_number": True,
+                "confirm_button_text": "Continue",
+                "hide_branding": False,
+                "free_navigation": False,
+                "closes_at": "2020-01-01T00:00:00Z",
+                "max_responses": 100,
+                "closed_message": "Registration deadline has passed.",
+            }
+        },
+    )
+    client.post(f"/api/forms/{fid}/publish")
+
+    closed_get = client.get(f"/api/public/forms/{slug}")
+    assert closed_get.status_code == 403
+    assert closed_get.json()["detail"] == "Registration deadline has passed."

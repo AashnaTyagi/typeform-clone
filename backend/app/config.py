@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "sqlite:///./typeform.db"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    jwt_secret: str = "dev-local-jwt-secret-change-in-prod"
+    jwt_expire_minutes: int = 10080
 
     model_config = SettingsConfigDict(
         env_file=".env",

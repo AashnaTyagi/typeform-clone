@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.constants import (
@@ -43,6 +43,37 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _check_form_open(db: Session, form: Form, settings: FormSettingsConfig) -> None:
+    """Enforce close date and max response limit on public respondent operations."""
+    custom_msg = (settings.closed_message or "").strip()
+
+    if settings.closes_at is not None:
+        closes_at = settings.closes_at
+        if closes_at.tzinfo is None:
+            closes_at = closes_at.replace(tzinfo=timezone.utc)
+        if _utcnow() >= closes_at:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=custom_msg or "This form is closed and no longer accepting responses.",
+            )
+
+    if settings.max_responses is not None:
+        submitted_count = (
+            db.scalar(
+                select(func.count(Response.id)).where(
+                    Response.form_id == form.id,
+                    Response.submitted_at.is_not(None),
+                )
+            )
+            or 0
+        )
+        if submitted_count >= settings.max_responses:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=custom_msg or "This form has reached its maximum response limit.",
+            )
+
+
 def _get_published_form_or_404(db: Session, slug: str) -> Form:
     form = db.scalar(select(Form).where(Form.slug == slug))
     if not form:
@@ -59,6 +90,8 @@ def get_public_form(db: Session, slug: str) -> PublicFormResponse:
     """Return the published snapshot for a form without incrementing view count."""
     form = _get_published_form_or_404(db, slug)
     snap = form.published_snapshot or {}
+    settings = FormSettingsConfig(**{**DEFAULT_FORM_SETTINGS, **(snap.get("settings") or {})})
+    _check_form_open(db, form, settings)
 
     questions = [
         PublicQuestionOut(
@@ -88,7 +121,7 @@ def get_public_form(db: Session, slug: str) -> PublicFormResponse:
         theme=ThemeConfig(**{**DEFAULT_THEME, **(snap.get("theme") or {})}),
         welcome_screen=WelcomeScreenConfig(**{**DEFAULT_WELCOME_SCREEN, **(snap.get("welcome_screen") or {})}),
         thankyou=ThankYouConfig(**{**DEFAULT_THANKYOU_SCREEN, **(snap.get("thankyou") or {})}),
-        settings=FormSettingsConfig(**{**DEFAULT_FORM_SETTINGS, **(snap.get("settings") or {})}),
+        settings=settings,
         questions=questions,
     )
 
@@ -158,6 +191,8 @@ def start_response(db: Session, slug: str, payload: StartResponseRequest) -> Sta
     """Create a response session (triggered on first answer) and save initial answers."""
     form = _get_published_form_or_404(db, slug)
     snap = form.published_snapshot or {}
+    settings = FormSettingsConfig(**{**DEFAULT_FORM_SETTINGS, **(snap.get("settings") or {})})
+    _check_form_open(db, form, settings)
 
     response = Response(form_id=form.id, started_at=_utcnow())
     db.add(response)
@@ -204,6 +239,8 @@ def save_partial_answers(db: Session, response_id: str, payload: SaveAnswersRequ
     """Save or update partial answers for an unsubmitted response."""
     response, form = _get_open_response_or_error(db, response_id)
     snap = form.published_snapshot or {}
+    settings = FormSettingsConfig(**{**DEFAULT_FORM_SETTINGS, **(snap.get("settings") or {})})
+    _check_form_open(db, form, settings)
     saved_ids = _upsert_answers_for_response(db, response, snap, payload.answers)
     db.commit()
     return SaveAnswersOut(response_id=response.id, saved_question_ids=saved_ids)
@@ -213,6 +250,8 @@ def submit_response(db: Session, response_id: str, payload: SubmitResponseReques
     """Validate all required/typed answers against published_snapshot and finalize submission."""
     response, form = _get_open_response_or_error(db, response_id)
     snap = form.published_snapshot or {}
+    settings = FormSettingsConfig(**{**DEFAULT_FORM_SETTINGS, **(snap.get("settings") or {})})
+    _check_form_open(db, form, settings)
     snap_questions = snap.get("questions") or []
     snap_qids = {q["id"] for q in snap_questions}
 

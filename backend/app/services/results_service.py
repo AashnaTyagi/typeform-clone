@@ -43,6 +43,8 @@ def _duration_seconds(started_at: datetime, submitted_at: datetime | None) -> fl
 def _load_form_with_questions_and_responses(
     db: Session,
     form_id: str,
+    *,
+    user_id: str | None = None,
 ) -> tuple[Form, list[Question], list[Response]]:
     form = db.scalar(
         select(Form)
@@ -51,6 +53,8 @@ def _load_form_with_questions_and_responses(
     )
     if not form:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
+    if user_id is not None and form.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have access to this form.")
 
     responses = list(
         db.scalars(
@@ -85,9 +89,9 @@ def _option_label_map(question: Question) -> dict[str, str]:
     return {opt.id: opt.label for opt in question.options}
 
 
-def get_results_summary(db: Session, form_id: str) -> ResultsSummaryOut:
+def get_results_summary(db: Session, form_id: str, *, user_id: str | None = None) -> ResultsSummaryOut:
     """Compute top-level KPIs and per-question analytics breakdowns."""
-    form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id)
+    form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id, user_id=user_id)
     submitted = [r for r in all_responses if r.submitted_at is not None]
 
     starts = len(all_responses)
@@ -219,12 +223,13 @@ def list_responses(
     db: Session,
     form_id: str,
     *,
+    user_id: str | None = None,
     search: str | None = None,
     page: int = 1,
     page_size: int = 25,
 ) -> ResponsesPageOut:
     """List submitted responses with column headers and formatted display values."""
-    _form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id)
+    _form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id, user_id=user_id)
     submitted = sorted(
         (r for r in all_responses if r.submitted_at is not None),
         key=lambda r: r.submitted_at or r.started_at,
@@ -283,9 +288,15 @@ def list_responses(
     )
 
 
-def get_response_detail(db: Session, form_id: str, response_id: str) -> ResponseDetailOut:
+def get_response_detail(
+    db: Session,
+    form_id: str,
+    response_id: str,
+    *,
+    user_id: str | None = None,
+) -> ResponseDetailOut:
     """Return full question-and-answer breakdown for a single response."""
-    _form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id)
+    _form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id, user_id=user_id)
     target = next((r for r in all_responses if r.id == response_id), None)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Response not found.")
@@ -324,9 +335,9 @@ def get_response_detail(db: Session, form_id: str, response_id: str) -> Response
     )
 
 
-def export_csv(db: Session, form_id: str) -> tuple[str, str]:
+def export_csv(db: Session, form_id: str, *, user_id: str | None = None) -> tuple[str, str]:
     """Generate formula-injection-safe CSV content and safe filename for a form's responses."""
-    form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id)
+    form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id, user_id=user_id)
     submitted = sorted(
         (r for r in all_responses if r.submitted_at is not None),
         key=lambda r: r.submitted_at or r.started_at,

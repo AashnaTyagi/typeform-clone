@@ -3,7 +3,7 @@
 from collections.abc import Generator
 from typing import Any
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -31,6 +31,16 @@ def create_db_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         event.listen(eng, "connect", _enable_sqlite_foreign_keys)
     return eng
+
+
+def ensure_sqlite_migrations(eng: Engine) -> None:
+    """Apply safe additive column migrations to existing local SQLite databases."""
+    if not str(eng.url).startswith("sqlite"):
+        return
+    with eng.begin() as conn:
+        cols = [row["name"] for row in conn.execute(text("PRAGMA table_info('users')")).mappings().all()]
+        if cols and "password_hash" not in cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"))
 
 
 settings = get_settings()

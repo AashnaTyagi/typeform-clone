@@ -14,13 +14,14 @@ def _utcnow() -> datetime:
 
 
 class User(Base):
-    """Creator account (single default creator logged in for this project)."""
+    """Creator account with bcrypt password hash."""
 
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid.uuid4()))
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     forms: Mapped[list["Form"]] = relationship(

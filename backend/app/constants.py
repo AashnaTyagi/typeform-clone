@@ -7,6 +7,7 @@ APP_NAME = "TypeForm"
 DEFAULT_USER_ID = "user-demo-creator"
 DEFAULT_USER_NAME = "Demo Creator"
 DEFAULT_USER_EMAIL = "creator@example.com"
+DEFAULT_USER_DEMO_PASSWORD = "demo1234"
 
 QUESTION_TYPE_REGISTRY: dict[str, dict[str, Any]] = {
     "short_text": {
@@ -100,4 +101,9 @@ DEFAULT_FORM_SETTINGS: dict[str, Any] = {
     "show_navigation_arrows": True,
     "show_question_number": True,
     "confirm_button_text": "OK",
+    "hide_branding": False,
+    "free_navigation": False,
+    "closes_at": None,
+    "max_responses": None,
+    "closed_message": None,
 }

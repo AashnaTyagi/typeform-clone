@@ -12,6 +12,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from app.constants import DEFAULT_USER_DEMO_PASSWORD, DEFAULT_USER_EMAIL  # noqa: E402
 from app.database import Base, create_db_engine, get_db  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.services.seed_service import seed_database_if_empty  # noqa: E402
@@ -28,8 +29,7 @@ def db_session_factory(tmp_path: Path) -> sessionmaker[Session]:
     return factory
 
 
-@pytest.fixture()
-def client(db_session_factory: sessionmaker[Session]) -> Generator[TestClient, None, None]:
+def _build_test_client(db_session_factory: sessionmaker[Session]) -> Generator[TestClient, None, None]:
     app = create_app()
 
     def override_get_db() -> Generator[Session, None, None]:
@@ -43,3 +43,23 @@ def client(db_session_factory: sessionmaker[Session]) -> Generator[TestClient, N
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def anon_client(db_session_factory: sessionmaker[Session]) -> Generator[TestClient, None, None]:
+    """Unauthenticated TestClient against an isolated seeded database."""
+    yield from _build_test_client(db_session_factory)
+
+
+@pytest.fixture()
+def client(db_session_factory: sessionmaker[Session]) -> Generator[TestClient, None, None]:
+    """TestClient authenticated as the seeded creator@example.com demo user."""
+    for test_client in _build_test_client(db_session_factory):
+        res = test_client.post(
+            "/api/auth/login",
+            json={"email": DEFAULT_USER_EMAIL, "password": DEFAULT_USER_DEMO_PASSWORD},
+        )
+        assert res.status_code == 200, res.text
+        token = res.json()["access_token"]
+        test_client.headers.update({"Authorization": f"Bearer {token}"})
+        yield test_client

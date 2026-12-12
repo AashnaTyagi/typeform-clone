@@ -2,6 +2,8 @@ export const APP_NAME = "TypeForm";
 
 export const FOOTER_DISCLAIMER = "Student assignment project. Not affiliated with Typeform.";
 
+export const FOOTER_CREDIT = "Built by Aashna";
+
 export const AUTH_TOKEN_STORAGE_KEY = "typeform_access_token";
 
 export const DEMO_CREDENTIALS = {

@@ -97,3 +97,44 @@ export function evaluateNextQuestionIndex(
   const nextIdx = currentIndex + 1;
   return nextIdx < questions.length ? nextIdx : "ending";
 }
+
+/**
+ * Trace the path a respondent takes through the form for the given answers.
+ * Mirrors the backend's compute_visited_question_indices so client validation
+ * only checks the questions the server will check (skipped ones are ignored).
+ */
+export function computeVisitedIndices(
+  questions: LogicQuestionLike[],
+  answers: Record<string, AnswerValue | undefined>
+): number[] {
+  const visited: number[] = [];
+  const seen = new Set<number>();
+  let idx: number | "ending" = questions.length > 0 ? 0 : "ending";
+  while (idx !== "ending" && idx >= 0 && idx < questions.length && !seen.has(idx)) {
+    seen.add(idx);
+    visited.push(idx);
+    idx = evaluateNextQuestionIndex(questions, idx, answers[questions[idx].id]);
+  }
+  return visited;
+}
+
+/**
+ * Progress through the respondent's actual path (0-100).
+ * The path is traced from the current answers, so a logic jump that skips questions
+ * shortens the denominator, and changing an answer after going back re-plans the rest.
+ * Falls back to plain position if the step is somehow off the traced path.
+ */
+export function computeProgressPercent(
+  questions: LogicQuestionLike[],
+  answers: Record<string, AnswerValue | undefined>,
+  step: number
+): number {
+  const total = questions.length;
+  if (total === 0) return 100;
+  if (step < 0) return 0;
+  if (step >= total) return 100;
+  const path = computeVisitedIndices(questions, answers);
+  const pos = path.indexOf(step);
+  if (pos === -1) return Math.round(((step + 1) / total) * 100);
+  return Math.round(((pos + 1) / path.length) * 100);
+}

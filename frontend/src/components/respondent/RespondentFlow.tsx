@@ -18,8 +18,19 @@ import {
 } from "lucide-react";
 import { APP_NAME, FOOTER_DISCLAIMER } from "@/lib/constants";
 import { ApiError, api } from "@/lib/api";
-import { evaluateNextQuestionIndex } from "@/lib/logic";
+import {
+  computeProgressPercent,
+  computeVisitedIndices,
+  evaluateNextQuestionIndex,
+} from "@/lib/logic";
 import { getQuestionDefinition } from "@/lib/question-registry";
+import {
+  DEFAULT_ALLOWED_EXTENSIONS,
+  OPTION_LETTERS,
+  isFinalStep,
+  resolveShortcutAnswer,
+  validateFileForQuestion,
+} from "@/lib/respondent";
 import { getFontFamilyCss } from "@/lib/theme";
 import type {
   AnswerItemInput,
@@ -35,8 +46,6 @@ interface RespondentFlowProps {
   /** Optional preview mode (no API calls). */
   previewMode?: boolean;
 }
-
-const OPTION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 function isNonEmptyValue(val: AnswerValue | undefined): boolean {
   if (val === null || val === undefined) return false;
@@ -75,8 +84,8 @@ export function RespondentFlow({
     if (total === 0) return 100;
     if (isWelcome) return 0;
     if (isThankYou) return 100;
-    return Math.round(((step + 1) / total) * 100);
-  }, [total, isWelcome, isThankYou, step]);
+    return computeProgressPercent(questions, answers, step);
+  }, [total, isWelcome, isThankYou, questions, answers, step]);
 
   useEffect(() => {
     return () => {
@@ -131,23 +140,29 @@ export function RespondentFlow({
   );
 
   const handleSubmitAll = useCallback(
-    async (visitedIndices?: number[]) => {
+    async (answersOverride?: Record<string, AnswerValue>) => {
       if (submittedThankYou || submitting) return;
 
-      const indicesToCheck =
-        visitedIndices && visitedIndices.length > 0
-          ? visitedIndices
-          : questions.map((_, idx) => idx);
+      // Callers pass the freshest answers (auto-advance timers can hold a stale closure).
+      const finalAnswers = answersOverride ?? answers;
+      // Derive the path from the answers, exactly as the server does, so questions a
+      // logic jump skipped are never treated as unanswered required questions.
+      const indicesToCheck = computeVisitedIndices(questions, finalAnswers);
 
-      // Client-side pass over the visited path so skipped required questions are not flagged
+      const jumpToQuestion = (i: number, msg: string) => {
+        const pos = indicesToCheck.indexOf(i);
+        setHistory(pos > 0 ? indicesToCheck.slice(0, pos) : []);
+        setDirection(i < step ? -1 : 1);
+        setStep(i);
+        setFieldError(msg);
+      };
+
       for (const i of indicesToCheck) {
         const q = questions[i];
         if (!q) continue;
-        const msg = validateQuestion(q, answers[q.id]);
+        const msg = validateQuestion(q, finalAnswers[q.id]);
         if (msg) {
-          setDirection(i < step ? -1 : 1);
-          setStep(i);
-          setFieldError(msg);
+          jumpToQuestion(i, msg);
           return;
         }
       }
@@ -169,10 +184,10 @@ export function RespondentFlow({
           .filter(
             (q) =>
               visitedIdSet.has(q.id) &&
-              answers[q.id] !== undefined &&
-              isNonEmptyValue(answers[q.id])
+              finalAnswers[q.id] !== undefined &&
+              isNonEmptyValue(finalAnswers[q.id])
           )
-          .map((q) => ({ question_id: q.id, value: answers[q.id] ?? null }));
+          .map((q) => ({ question_id: q.id, value: finalAnswers[q.id] ?? null }));
 
       let respId = responseIdRef.current;
       if (!respId && startingPromiseRef.current) {
@@ -201,10 +216,10 @@ export function RespondentFlow({
           const [badQid, msg] = entries[0];
           const idx = questions.findIndex((q) => q.id === badQid);
           if (idx !== -1) {
-            setDirection(idx < step ? -1 : 1);
-            setStep(idx);
+            jumpToQuestion(idx, msg);
+          } else {
+            setFieldError(msg);
           }
-          setFieldError(msg);
           return;
         }
         setFieldError(err.message);
@@ -236,7 +251,7 @@ export function RespondentFlow({
         setFieldError(null);
         setHistory([]);
         if (total === 0) {
-          void handleSubmitAll([]);
+          void handleSubmitAll();
         } else {
           setStep(0);
         }
@@ -265,8 +280,9 @@ export function RespondentFlow({
       }
 
       if (isFinishing) {
-        const path = [...history, step];
-        void handleSubmitAll(path);
+        const latest = { ...answers };
+        if (valueToCheck !== undefined) latest[currentQuestion.id] = valueToCheck;
+        void handleSubmitAll(latest);
       } else {
         setDirection(1);
         setHistory((prev) => [...prev, step]);
@@ -278,7 +294,6 @@ export function RespondentFlow({
       currentQuestion,
       form.settings.free_navigation,
       handleSubmitAll,
-      history,
       isWelcome,
       persistPartialAnswer,
       questions,
@@ -345,7 +360,10 @@ export function RespondentFlow({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (submittedThankYou || submitting) return;
-      const target = e.target as HTMLElement | null;
+      // Key events can target the window/document, which have no closest().
+      const target = e.target instanceof Element ? e.target : null;
+      // Focused navigation controls keep native keyboard behaviour (Enter activates them).
+      if (target?.closest("[data-keyboard-native]")) return;
       const tag = target?.tagName ?? "";
       const isTextInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       const isDropdownOpen = Boolean(target?.closest("[data-dropdown-open='true']"));
@@ -372,40 +390,10 @@ export function RespondentFlow({
 
       if (isTextInput || !currentQuestion || e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (currentQuestion.type === "multiple_choice") {
-        const keyUpper = e.key.toUpperCase();
-        const idx = OPTION_LETTERS.indexOf(keyUpper);
-        if (idx >= 0 && idx < currentQuestion.options.length) {
-          e.preventDefault();
-          const opt = currentQuestion.options[idx];
-          const multi = Boolean(currentQuestion.settings.allow_multiple);
-          if (!multi) {
-            updateAnswer(currentQuestion, opt.id, true);
-          } else {
-            const curr = answers[currentQuestion.id];
-            const list = Array.isArray(curr) ? curr : [];
-            const next = list.includes(opt.id)
-              ? list.filter((id) => id !== opt.id)
-              : [...list, opt.id];
-            updateAnswer(currentQuestion, next, false);
-          }
-        }
-      } else if (currentQuestion.type === "yes_no") {
-        const lower = e.key.toLowerCase();
-        if (lower === "y") {
-          e.preventDefault();
-          updateAnswer(currentQuestion, true, true);
-        } else if (lower === "n") {
-          e.preventDefault();
-          updateAnswer(currentQuestion, false, true);
-        }
-      } else if (currentQuestion.type === "rating") {
-        const max = Math.min(10, Math.max(3, currentQuestion.settings.rating_max ?? 5));
-        const num = e.key === "0" && max === 10 ? 10 : Number(e.key);
-        if (Number.isInteger(num) && num >= 1 && num <= max) {
-          e.preventDefault();
-          updateAnswer(currentQuestion, num, true);
-        }
+      const shortcut = resolveShortcutAnswer(currentQuestion, e.key, answers[currentQuestion.id]);
+      if (shortcut) {
+        e.preventDefault();
+        updateAnswer(currentQuestion, shortcut.value, shortcut.autoAdvance);
       }
     };
 
@@ -431,6 +419,7 @@ export function RespondentFlow({
           className="fixed top-0 left-0 right-0 h-1 z-30"
           style={{ backgroundColor: "rgba(128, 128, 128, 0.16)" }}
           role="progressbar"
+          aria-label="Form progress"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPct}
@@ -606,7 +595,7 @@ export function RespondentFlow({
                       <span>
                         {submitting
                           ? "Submitting..."
-                          : step === total - 1
+                          : isFinalStep(questions, step, answers[currentQuestion.id])
                             ? "Submit"
                             : settings.confirm_button_text || "OK"}
                       </span>
@@ -633,7 +622,10 @@ export function RespondentFlow({
 
         <div className="flex items-center gap-2 ml-auto">
           {settings.show_navigation_arrows && !isThankYou ? (
-            <div className="inline-flex items-center rounded-control border border-current/25 overflow-hidden opacity-80">
+            <div
+              data-keyboard-native
+              className="inline-flex items-center rounded-control border border-current/25 overflow-hidden opacity-80"
+            >
               <button
                 type="button"
                 onClick={goBack}
@@ -721,6 +713,7 @@ function RespondentQuestionInput({
           }
         }}
         placeholder={question.settings.placeholder ?? "Type your answer here..."}
+        aria-label={question.title}
         className="w-full bg-transparent border-b-2 border-current/30 focus:border-current py-2.5 text-[20px] sm:text-[22px] placeholder:opacity-40 focus:outline-none transition-colors"
       />
     );
@@ -735,6 +728,7 @@ function RespondentQuestionInput({
           value={typeof value === "string" ? value : ""}
           onChange={(e) => onChange(e.target.value, false)}
           placeholder={question.settings.placeholder ?? "Type your answer here..."}
+          aria-label={question.title}
           className="w-full bg-transparent border-b-2 border-current/30 focus:border-current py-2 text-[18px] placeholder:opacity-40 resize-y focus:outline-none transition-colors"
         />
         <p className="text-[12px] opacity-55">Shift + Enter to make a line break</p>
@@ -772,6 +766,7 @@ function RespondentQuestionInput({
                     onChange(next, false);
                   }
                 }}
+                aria-pressed={selected}
                 className="w-full max-w-md flex items-center gap-3 rounded-control border px-3.5 py-2.5 text-left text-[15px] font-medium transition-all hover:translate-x-0.5"
                 style={{
                   borderColor: selected ? accentColor : "rgba(128, 128, 128, 0.35)",
@@ -832,6 +827,7 @@ function RespondentQuestionInput({
                 value={dropdownQuery}
                 onChange={(e) => setDropdownQuery(e.target.value)}
                 placeholder="Search options..."
+                aria-label="Search options"
                 className="w-full text-[14px] text-ink bg-transparent focus:outline-none"
               />
             </div>
@@ -849,6 +845,7 @@ function RespondentQuestionInput({
                         onChange(opt.id, true);
                         setDropdownOpen(false);
                       }}
+                      aria-pressed={active}
                       className={`w-full px-3 py-2 rounded-control text-left text-[14px] flex items-center justify-between transition-colors ${
                         active ? "bg-appBg font-semibold" : "hover:bg-appBg/70"
                       }`}
@@ -879,6 +876,7 @@ function RespondentQuestionInput({
               key={item.key}
               type="button"
               onClick={() => onChange(item.val, true)}
+              aria-pressed={selected}
               className="flex-1 flex items-center gap-3 rounded-control border px-4 py-3 text-[15px] font-medium transition-all"
               style={{
                 borderColor: selected ? accentColor : "rgba(128, 128, 128, 0.35)",
@@ -912,25 +910,15 @@ function RespondentQuestionInput({
         ? (value as UploadedFileMeta)
         : null;
     const maxMb = Math.max(1, Math.min(25, question.settings.max_file_size_mb ?? 10));
-    const allowedExts = (
-      question.settings.allowed_extensions ?? ["pdf", "png", "jpg", "jpeg", "doc", "docx", "txt"]
-    ).map((e) => e.trim().toLowerCase().replace(/^\./, ""));
+    const allowedExts = (question.settings.allowed_extensions ?? DEFAULT_ALLOWED_EXTENSIONS).map((e) =>
+      e.trim().toLowerCase().replace(/^\./, "")
+    );
 
     const handleFilePicked = async (file: File | undefined) => {
       if (!file) return;
-      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-      if (!ext || !allowedExts.includes(ext)) {
-        onError(
-          `File type '.${ext || "unknown"}' is not allowed. Allowed: ${allowedExts.map((e) => `.${e}`).join(", ")}`
-        );
-        return;
-      }
-      if (file.size === 0) {
-        onError("Uploaded file cannot be empty.");
-        return;
-      }
-      if (file.size > maxMb * 1024 * 1024) {
-        onError(`File exceeds the ${maxMb} MB size limit.`);
+      const fileError = validateFileForQuestion(file, question.settings);
+      if (fileError) {
+        onError(fileError);
         return;
       }
 
@@ -1044,6 +1032,7 @@ function RespondentQuestionInput({
             onMouseEnter={() => setHoverRating(num)}
             onClick={() => onChange(num, true)}
             aria-label={`Rate ${num} of ${max}`}
+            aria-pressed={num === current}
             className="h-12 w-12 rounded-control border flex flex-col items-center justify-center gap-0.5 transition-transform hover:scale-105"
             style={{
               borderColor: filled ? accentColor : "rgba(128, 128, 128, 0.35)",

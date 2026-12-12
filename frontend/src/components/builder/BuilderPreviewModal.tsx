@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -13,8 +13,18 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { evaluateNextQuestionIndex } from "@/lib/logic";
+import {
+  computeProgressPercent,
+  computeVisitedIndices,
+  evaluateNextQuestionIndex,
+} from "@/lib/logic";
 import { getQuestionDefinition } from "@/lib/question-registry";
+import {
+  OPTION_LETTERS,
+  isFinalStep,
+  resolveShortcutAnswer,
+  validateFileForQuestion,
+} from "@/lib/respondent";
 import { getFontFamilyCss } from "@/lib/theme";
 import type { AnswerValue, FormDetail, Question, UploadedFileMeta } from "@/lib/types";
 
@@ -23,8 +33,6 @@ interface BuilderPreviewModalProps {
   onClose: () => void;
   form: FormDetail;
 }
-
-const OPTION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 export function BuilderPreviewModal({
   open,
@@ -36,6 +44,26 @@ export function BuilderPreviewModal({
   const [history, setHistory] = useState<number[]>([]);
   const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
   const [error, setError] = useState<string | null>(null);
+  const autoAdvanceRef = useRef<number | null>(null);
+  // Latest keyboard handler; it needs render-time state, so the listener below calls through this ref.
+  const keyHandlerRef = useRef<((e: KeyboardEvent) => void) | null>(null);
+
+  const clearAutoAdvance = () => {
+    if (autoAdvanceRef.current) {
+      window.clearTimeout(autoAdvanceRef.current);
+      autoAdvanceRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current?.(e);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (autoAdvanceRef.current) window.clearTimeout(autoAdvanceRef.current);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -46,15 +74,6 @@ export function BuilderPreviewModal({
     }
   }, [open, form.welcome_screen.enabled]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   const { theme, welcome_screen, thankyou, settings, questions } = form;
@@ -64,37 +83,64 @@ export function BuilderPreviewModal({
   const currentQuestion: Question | null =
     !isWelcome && !isThankYou ? questions[step] ?? null : null;
 
+  // Same rules as the live respondent flow: progress follows the branching path.
   const progressPct =
-    total === 0 ? 100 : isWelcome ? 0 : isThankYou ? 100 : Math.round(((step + 1) / total) * 100);
+    total === 0
+      ? 100
+      : isWelcome
+        ? 0
+        : isThankYou
+          ? 100
+          : computeProgressPercent(questions, answers, step);
 
-  const validateCurrent = (): boolean => {
-    if (!currentQuestion) return true;
-    const def = getQuestionDefinition(currentQuestion.type);
-    const val = answers[currentQuestion.id] ?? null;
-    const msg = def.validateClient(val, currentQuestion.required, currentQuestion.settings);
-    setError(msg);
-    return msg === null;
-  };
+  const validateQuestion = (q: Question, val: AnswerValue | undefined): string | null =>
+    getQuestionDefinition(q.type).validateClient(val ?? null, q.required, q.settings);
 
-  const goNext = () => {
+  // Mirrors RespondentFlow.goNext: free navigation skips per-step validation, and finishing
+  // validates the whole traced path (never questions a logic jump skipped). No API calls.
+  const goNext = (overrideValue?: AnswerValue) => {
     if (isWelcome) {
       setHistory([]);
-      setStep(0);
+      setStep(total === 0 ? total : 0);
       setError(null);
       return;
     }
-    if (!validateCurrent() || !currentQuestion) return;
-    setError(null);
-    const nextTarget = evaluateNextQuestionIndex(questions, step, answers[currentQuestion.id]);
-    if (nextTarget === "ending") {
-      setStep(total);
-    } else {
-      setHistory((prev) => [...prev, step]);
-      setStep(nextTarget);
+    if (!currentQuestion) return;
+    const value = overrideValue !== undefined ? overrideValue : answers[currentQuestion.id];
+    const latest: Record<string, AnswerValue> = { ...answers };
+    if (value !== undefined) latest[currentQuestion.id] = value;
+
+    const nextTarget = evaluateNextQuestionIndex(questions, step, value);
+    const finishing = nextTarget === "ending";
+    if (!settings.free_navigation || finishing) {
+      const msg = validateQuestion(currentQuestion, value);
+      if (msg) {
+        setError(msg);
+        return;
+      }
     }
+    setError(null);
+
+    if (finishing) {
+      const path = computeVisitedIndices(questions, latest);
+      for (const [pos, i] of path.entries()) {
+        const msg = validateQuestion(questions[i], latest[questions[i].id]);
+        if (msg) {
+          setHistory(path.slice(0, pos));
+          setStep(i);
+          setError(msg);
+          return;
+        }
+      }
+      setStep(total);
+      return;
+    }
+    setHistory((prev) => [...prev, step]);
+    setStep(nextTarget);
   };
 
   const goBack = () => {
+    clearAutoAdvance();
     setError(null);
     if (history.length > 0) {
       const prevStep = history[history.length - 1];
@@ -106,9 +152,50 @@ export function BuilderPreviewModal({
     setStep((s) => Math.max(minStep, s - 1));
   };
 
-  const setVal = (qid: string, val: AnswerValue) => {
+  const setVal = (qid: string, val: AnswerValue, autoAdvance = false) => {
     setAnswers((prev) => ({ ...prev, [qid]: val }));
     setError(null);
+    clearAutoAdvance();
+    if (autoAdvance && step < total - 1) {
+      autoAdvanceRef.current = window.setTimeout(() => goNext(val), 260);
+    }
+  };
+
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      onClose();
+      return;
+    }
+    if (isThankYou) return;
+    const target = e.target instanceof Element ? e.target : null;
+    // Toolbar and arrow buttons keep native keyboard behaviour (Enter activates them).
+    if (target?.closest("[data-keyboard-native]")) return;
+    const tag = target?.tagName ?? "";
+    const isTextInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+
+    if (e.key === "Enter") {
+      if (tag === "TEXTAREA" && e.shiftKey) return;
+      e.preventDefault();
+      goNext();
+      return;
+    }
+    if (isTextInput) return;
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      goBack();
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      goNext();
+      return;
+    }
+    if (!currentQuestion || e.metaKey || e.ctrlKey || e.altKey) return;
+    const shortcut = resolveShortcutAnswer(currentQuestion, e.key, answers[currentQuestion.id]);
+    if (shortcut) {
+      e.preventDefault();
+      setVal(currentQuestion.id, shortcut.value, shortcut.autoAdvance);
+    }
   };
 
   return (
@@ -119,7 +206,10 @@ export function BuilderPreviewModal({
       aria-label="Draft form preview"
     >
       {/* Top Bar */}
-      <div className="h-12 bg-surface border-b border-borderSubtle px-4 flex items-center justify-between">
+      <div
+        data-keyboard-native
+        className="h-12 bg-surface border-b border-borderSubtle px-4 flex items-center justify-between"
+      >
         <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
           <span>Preview</span>
           <span className="text-ink-subtle">·</span>
@@ -155,6 +245,7 @@ export function BuilderPreviewModal({
           <button
             type="button"
             onClick={() => {
+              clearAutoAdvance();
               setStep(welcome_screen.enabled ? -1 : 0);
               setHistory([]);
               setAnswers({});
@@ -181,7 +272,7 @@ export function BuilderPreviewModal({
         <div
           className={`relative overflow-hidden flex flex-col justify-between transition-all ${
             device === "mobile"
-              ? "w-[375px] h-[660px] rounded-[28px] border-[6px] border-[#2A222B] shadow-popover"
+              ? "w-[375px] max-w-full h-[660px] max-h-full rounded-[28px] border-[6px] border-[#2A222B] shadow-popover"
               : "w-full max-w-[920px] h-[560px] rounded-card border border-borderSubtle shadow-popover"
           }`}
           style={{
@@ -192,7 +283,14 @@ export function BuilderPreviewModal({
         >
           {/* Progress Bar */}
           {settings.show_progress_bar ? (
-            <div className="h-1 w-full bg-current/10">
+            <div
+              className="h-1 w-full bg-current/10"
+              role="progressbar"
+              aria-label="Form progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+            >
               <div
                 className="h-full transition-all duration-300"
                 style={{ width: `${progressPct}%`, backgroundColor: theme.accent_color }}
@@ -213,7 +311,7 @@ export function BuilderPreviewModal({
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={goNext}
+                    onClick={() => goNext()}
                     className="rounded-control px-6 py-2.5 text-[15px] font-medium"
                     style={{
                       backgroundColor: theme.button_color,
@@ -282,7 +380,8 @@ export function BuilderPreviewModal({
                   <PreviewInput
                     question={currentQuestion}
                     value={answers[currentQuestion.id] ?? null}
-                    onChange={(val) => setVal(currentQuestion.id, val)}
+                    onChange={(val, autoAdvance) => setVal(currentQuestion.id, val, autoAdvance)}
+                    onError={setError}
                     accentColor={theme.accent_color}
                   />
 
@@ -290,7 +389,7 @@ export function BuilderPreviewModal({
 
                   <button
                     type="button"
-                    onClick={goNext}
+                    onClick={() => goNext()}
                     className="inline-flex items-center gap-1.5 rounded-control px-4 py-2 text-[14px] font-semibold"
                     style={{
                       backgroundColor: theme.button_color,
@@ -298,7 +397,9 @@ export function BuilderPreviewModal({
                     }}
                   >
                     <span>
-                      {step === total - 1 ? "Submit" : settings.confirm_button_text || "OK"}
+                      {isFinalStep(questions, step, answers[currentQuestion.id])
+                        ? "Submit"
+                        : settings.confirm_button_text || "OK"}
                     </span>
                     <Check className="h-3.5 w-3.5" />
                   </button>
@@ -309,7 +410,7 @@ export function BuilderPreviewModal({
 
           {/* Bottom Navigation Arrows */}
           {settings.show_navigation_arrows && !isThankYou ? (
-            <div className="px-5 py-3 flex justify-end gap-1">
+            <div data-keyboard-native className="px-5 py-3 flex justify-end gap-1">
               <button
                 type="button"
                 onClick={goBack}
@@ -321,7 +422,7 @@ export function BuilderPreviewModal({
               </button>
               <button
                 type="button"
-                onClick={goNext}
+                onClick={() => goNext()}
                 aria-label="Next question"
                 className="h-8 w-8 rounded-control border border-current/20 inline-flex items-center justify-center"
               >
@@ -341,11 +442,13 @@ function PreviewInput({
   question,
   value,
   onChange,
+  onError,
   accentColor,
 }: {
   question: Question;
   value: AnswerValue;
-  onChange: (val: AnswerValue) => void;
+  onChange: (val: AnswerValue, autoAdvance?: boolean) => void;
+  onError: (msg: string) => void;
   accentColor: string;
 }): React.ReactElement {
   if (question.type === "short_text" || question.type === "email" || question.type === "number") {
@@ -363,6 +466,7 @@ function PreviewInput({
           )
         }
         placeholder={question.settings.placeholder ?? "Type your answer here..."}
+        aria-label={question.title}
         className="w-full bg-transparent border-b-2 border-current/30 focus:border-current py-2 text-[17px] focus:outline-none"
       />
     );
@@ -375,6 +479,7 @@ function PreviewInput({
         value={typeof value === "string" ? value : ""}
         onChange={(e) => onChange(e.target.value)}
         placeholder={question.settings.placeholder ?? "Type your answer here..."}
+        aria-label={question.title}
         className="w-full bg-transparent border-b-2 border-current/30 focus:border-current py-2 text-[16px] resize-none focus:outline-none"
       />
     );
@@ -398,7 +503,7 @@ function PreviewInput({
               type="button"
               onClick={() => {
                 if (!multi) {
-                  onChange(opt.id);
+                  onChange(opt.id, true);
                 } else {
                   const next = selected
                     ? selectedList.filter((id) => id !== opt.id)
@@ -406,6 +511,7 @@ function PreviewInput({
                   onChange(next);
                 }
               }}
+              aria-pressed={selected}
               className="w-full flex items-center gap-2.5 rounded-control border px-3 py-2 text-left text-[14px] font-medium transition-colors"
               style={{
                 borderColor: selected ? accentColor : "rgba(128,128,128,0.3)",
@@ -428,7 +534,8 @@ function PreviewInput({
     return (
       <select
         value={typeof value === "string" ? value : ""}
-        onChange={(e) => onChange(e.target.value || null)}
+        onChange={(e) => onChange(e.target.value || null, Boolean(e.target.value))}
+        aria-label={question.title}
         className="w-full h-10 px-3 rounded-control border border-current/30 bg-transparent text-[15px] focus:outline-none"
       >
         <option value="" className="text-ink bg-surface">
@@ -455,7 +562,8 @@ function PreviewInput({
             <button
               key={item.key}
               type="button"
-              onClick={() => onChange(item.val)}
+              onClick={() => onChange(item.val, true)}
+              aria-pressed={selected}
               className="flex-1 flex items-center gap-2 rounded-control border px-3 py-2.5 text-[14px] font-medium"
               style={{
                 borderColor: selected ? accentColor : "rgba(128,128,128,0.3)",
@@ -508,7 +616,14 @@ function PreviewInput({
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                e.target.value = "";
                 if (!file) return;
+                const fileError = validateFileForQuestion(file, question.settings);
+                if (fileError) {
+                  onError(fileError);
+                  return;
+                }
+                // Preview never uploads: keep a local placeholder only.
                 onChange({
                   file_id: `preview-${Date.now()}`,
                   filename: file.name,
@@ -532,12 +647,13 @@ function PreviewInput({
         <button
           key={num}
           type="button"
-          onClick={() => onChange(num)}
+          onClick={() => onChange(num, true)}
           className="h-10 w-10 rounded-control border inline-flex items-center justify-center"
           style={{
             borderColor: num <= current ? accentColor : "rgba(128,128,128,0.3)",
           }}
           aria-label={`Rate ${num} of ${max}`}
+          aria-pressed={num === current}
         >
           <Star
             className="h-5 w-5"

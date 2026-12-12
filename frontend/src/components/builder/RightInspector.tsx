@@ -1,11 +1,21 @@
 "use client";
 
 import React from "react";
-import { GitBranch, Image as ImageIcon, Palette, Plus, Sliders, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  GitBranch,
+  Image as ImageIcon,
+  Palette,
+  Plus,
+  Sliders,
+  X,
+} from "lucide-react";
 import type { SelectedBlock } from "@/components/builder/PagesSidebar";
 import { Toggle } from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/ToastProvider";
 import { QUESTION_TYPE_LIST, getQuestionDefinition } from "@/lib/question-registry";
+import { moveListItem } from "@/lib/respondent";
 import { FONT_OPTIONS, THEME_PRESETS } from "@/lib/theme";
 import type {
   FontFamilyOption,
@@ -271,6 +281,11 @@ function QuestionInspector({
     onUpdateQuestion(question.id, { options: next });
   };
 
+  const moveOption = (idx: number, delta: -1 | 1) => {
+    const next = moveListItem(question.options, idx, delta);
+    if (next !== question.options) onUpdateQuestion(question.id, { options: next });
+  };
+
   const removeOption = (idx: number) => {
     if (question.options.length <= 1) return;
     const next = question.options
@@ -440,7 +455,7 @@ function QuestionInspector({
               onChange={(e) =>
                 updateSettings({
                   max_chars:
-                    e.target.value === "" ? null : Math.max(1, Number(e.target.value)),
+                    e.target.value === "" ? null : Math.max(1, Math.floor(Number(e.target.value))),
                 })
               }
               className="w-full h-8 px-2.5 rounded-control border border-borderSubtle text-[13px] text-ink focus:outline-none focus:border-primary/50"
@@ -461,7 +476,7 @@ function QuestionInspector({
                 max={25}
                 value={question.settings.max_file_size_mb ?? 10}
                 onChange={(e) => {
-                  const val = Math.max(1, Math.min(25, Number(e.target.value) || 10));
+                  const val = Math.max(1, Math.min(25, Math.floor(Number(e.target.value)) || 10));
                   updateSettings({ max_file_size_mb: val });
                 }}
                 className="w-full h-8 px-2.5 rounded-control border border-borderSubtle bg-surface text-[13px] text-ink focus:outline-none focus:border-primary/50"
@@ -520,6 +535,28 @@ function QuestionInspector({
                   onChange={(e) => updateOption(idx, e.target.value)}
                   className="flex-1 min-w-0 h-8 px-2 rounded-control border border-borderSubtle text-[12px] text-ink focus:outline-none focus:border-primary/50"
                 />
+                {question.options.length > 1 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => moveOption(idx, -1)}
+                      disabled={idx === 0}
+                      aria-label={`Move choice ${idx + 1} up`}
+                      className="p-0.5 text-ink-muted hover:text-ink rounded disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveOption(idx, 1)}
+                      disabled={idx === question.options.length - 1}
+                      aria-label={`Move choice ${idx + 1} down`}
+                      className="p-0.5 text-ink-muted hover:text-ink rounded disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                ) : null}
                 {question.options.length > 1 ? (
                   <button
                     type="button"

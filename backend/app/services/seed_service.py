@@ -13,7 +13,7 @@ from app.constants import (
     DEFAULT_THEME,
     DEFAULT_WELCOME_SCREEN,
 )
-from app.models import Answer, Form, Question, QuestionOption, Response
+from app.models import Answer, AppMeta, Form, Question, QuestionOption, Response
 from app.services.form_service import _build_snapshot, ensure_default_user
 
 
@@ -86,11 +86,20 @@ def _seed_form_with_questions(
     return form, created_questions, options_by_qid
 
 
+SEED_MARKER_KEY = "initial_seed_completed"
+
+
 def seed_database_if_empty(db: Session) -> bool:
-    """Populate initial demo forms and responses only when no forms exist."""
+    """Populate initial demo forms and responses only on first start."""
+    already_seeded = db.get(AppMeta, SEED_MARKER_KEY)
+    if already_seeded is not None:
+        return False
+
     user = ensure_default_user(db)
     has_forms = db.scalar(select(Form.id).limit(1)) is not None
     if has_forms:
+        db.add(AppMeta(key=SEED_MARKER_KEY, value="true"))
+        db.commit()
         return False
 
     rng = random.Random(42)
@@ -374,5 +383,6 @@ def seed_database_if_empty(db: Session) -> bool:
         created_offset_days=1,
     )
 
+    db.add(AppMeta(key=SEED_MARKER_KEY, value="true"))
     db.commit()
     return True

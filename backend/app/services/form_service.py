@@ -34,6 +34,8 @@ from app.schemas.form import (
     ThemeConfig,
     WelcomeScreenConfig,
 )
+from app.schemas.question import LogicRuleSchema
+from app.services.logic import validate_logic_rules
 
 
 def _utcnow() -> datetime:
@@ -110,6 +112,7 @@ def _serialize_question(question: Question, replaced_question_id: str | None = N
         required=question.required,
         position=question.position,
         settings=dict(question.settings or {}),
+        logic=[LogicRuleSchema(**r) for r in (question.logic or [])],
         options=[QuestionOptionOut(id=o.id, label=o.label, position=o.position) for o in active_opts],
         replaced_question_id=replaced_question_id,
     )
@@ -130,6 +133,7 @@ def _build_snapshot(form: Form) -> dict[str, Any]:
                 "required": q.required,
                 "position": q.position,
                 "settings": dict(q.settings or {}),
+                "logic": list(q.logic or []),
                 "options": [
                     {"id": o.id, "label": o.label, "position": o.position}
                     for o in active_opts
@@ -363,6 +367,8 @@ def duplicate_form(db: Session, form_id: str, *, user_id: str | None = None) -> 
     db.add(new_form)
     db.flush()
 
+    copied_pairs: list[tuple[Question, Question]] = []
+    id_remap: dict[str, str] = {}
     for idx, q in enumerate(_active_questions(source)):
         new_q = Question(
             form_id=new_form.id,
@@ -372,14 +378,28 @@ def duplicate_form(db: Session, form_id: str, *, user_id: str | None = None) -> 
             required=q.required,
             position=idx,
             settings=dict(q.settings or {}),
+            logic=[],
         )
         db.add(new_q)
         db.flush()
+        id_remap[q.id] = new_q.id
+        copied_pairs.append((q, new_q))
 
         active_opts = [o for o in q.options if o.deleted_at is None]
         active_opts.sort(key=lambda o: o.position)
         for opt_idx, opt in enumerate(active_opts):
             db.add(QuestionOption(question_id=new_q.id, label=opt.label, position=opt_idx))
+
+    for src_q, dst_q in copied_pairs:
+        remapped_logic: list[dict[str, Any]] = []
+        for rule in src_q.logic or []:
+            if rule.get("target_type") == "question":
+                mapped_target = id_remap.get(str(rule.get("target_question_id") or ""))
+                if mapped_target:
+                    remapped_logic.append({**rule, "target_question_id": mapped_target})
+            else:
+                remapped_logic.append(dict(rule))
+        dst_q.logic = remapped_logic
 
     db.commit()
     return _to_detail_response(_get_form_or_404(db, new_form.id))
@@ -394,6 +414,11 @@ def publish_form(db: Session, form_id: str, *, user_id: str | None = None) -> Fo
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Add at least one question before publishing.",
         )
+
+    pos_map = {q.id: q.position for q in active}
+    for q in active:
+        if q.logic:
+            validate_logic_rules(q.logic, q.id, pos_map)
 
     now = _utcnow()
     form.published_snapshot = _build_snapshot(form)

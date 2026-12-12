@@ -1,6 +1,7 @@
 """SQLAlchemy 2 database engine, session factory, and SQLite foreign key setup."""
 
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import create_engine, event, text
@@ -26,6 +27,10 @@ def create_db_engine(database_url: str) -> Engine:
     connect_args: dict[str, Any] = {}
     if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+        if database_url != "sqlite:///:memory:":
+            raw_path = database_url.removeprefix("sqlite:///")
+            if raw_path and raw_path != ":memory:":
+                Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
 
     eng = create_engine(database_url, connect_args=connect_args, future=True)
     if database_url.startswith("sqlite"):
@@ -38,9 +43,12 @@ def ensure_sqlite_migrations(eng: Engine) -> None:
     if not str(eng.url).startswith("sqlite"):
         return
     with eng.begin() as conn:
-        cols = [row["name"] for row in conn.execute(text("PRAGMA table_info('users')")).mappings().all()]
-        if cols and "password_hash" not in cols:
+        user_cols = [row["name"] for row in conn.execute(text("PRAGMA table_info('users')")).mappings().all()]
+        if user_cols and "password_hash" not in user_cols:
             conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"))
+        q_cols = [row["name"] for row in conn.execute(text("PRAGMA table_info('questions')")).mappings().all()]
+        if q_cols and "logic" not in q_cols:
+            conn.execute(text("ALTER TABLE questions ADD COLUMN logic JSON NOT NULL DEFAULT '[]'"))
 
 
 settings = get_settings()

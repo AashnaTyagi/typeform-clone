@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     jwt_secret: str = "dev-local-jwt-secret-change-in-prod"
     jwt_expire_minutes: int = 10080
+    upload_dir: str = "./uploads"
+    seed_on_start: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

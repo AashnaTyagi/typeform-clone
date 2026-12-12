@@ -17,8 +17,9 @@ async def lifespan(_app: FastAPI):
     """Initialize SQLite schema, run safe column migrations, and seed demo data."""
     Base.metadata.create_all(bind=engine)
     ensure_sqlite_migrations(engine)
-    with SessionLocal() as db:
-        seed_database_if_empty(db)
+    if get_settings().seed_on_start:
+        with SessionLocal() as db:
+            seed_database_if_empty(db)
     yield
 
 

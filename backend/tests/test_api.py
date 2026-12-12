@@ -1,9 +1,12 @@
 """Phase 1 backend API, schema, validation, and integrity test suite."""
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.config import get_settings
 from app.models import Answer, Form, Question
 from app.services.seed_service import seed_database_if_empty
 
@@ -42,6 +45,13 @@ def test_seed_is_idempotent_and_populates_expected_data(
     assert by_slug["product-feedback"]["status"] == "published"
     assert by_slug["product-feedback"]["response_count"] >= 15
     assert by_slug["customer-onboarding-draft"]["status"] == "draft"
+
+    # Deleting all forms must not cause seed_database_if_empty to re-seed on restart
+    for f in forms:
+        assert client.delete(f"/api/forms/{f['id']}").status_code == 204
+    with db_session_factory() as db:
+        assert seed_database_if_empty(db) is False
+    assert client.get("/api/forms").json() == []
 
 
 def test_form_crud_duplicate_publish_unpublish_and_delete_with_responses(
@@ -450,3 +460,278 @@ def test_form_settings_persistence_and_public_enforcement(
     closed_get = client.get(f"/api/public/forms/{slug}")
     assert closed_get.status_code == 403
     assert closed_get.json()["detail"] == "Registration deadline has passed."
+
+
+def test_results_summary_per_question_dropoff_includes_partial_answers(
+    client: TestClient,
+) -> None:
+    created = client.post("/api/forms", json={"title": "Dropoff Survey"}).json()
+    fid = created["id"]
+    q1_id = created["questions"][0]["id"]
+    q2_id = client.post(
+        f"/api/forms/{fid}/questions",
+        json={"type": "short_text", "title": "Role"},
+    ).json()["id"]
+    q3_id = client.post(
+        f"/api/forms/{fid}/questions",
+        json={"type": "email", "title": "Email"},
+    ).json()["id"]
+
+    slug = client.post(f"/api/forms/{fid}/publish").json()["slug"]
+
+    # Response 1: answers all 3 and submits
+    r1 = client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": q1_id, "value": "Alice"}]},
+    ).json()["response_id"]
+    assert (
+        client.post(
+            f"/api/public/responses/{r1}/submit",
+            json={
+                "answers": [
+                    {"question_id": q2_id, "value": "Engineer"},
+                    {"question_id": q3_id, "value": "alice@example.com"},
+                ]
+            },
+        ).status_code
+        == 200
+    )
+
+    # Response 2: partial (answers q1 and q2, drops off before q3)
+    r2 = client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": q1_id, "value": "Bob"}]},
+    ).json()["response_id"]
+    assert (
+        client.patch(
+            f"/api/public/responses/{r2}/answers",
+            json={"answers": [{"question_id": q2_id, "value": "Designer"}]},
+        ).status_code
+        == 200
+    )
+
+    # Response 3: partial (answers q1 only, drops off before q2)
+    assert (
+        client.post(
+            f"/api/public/forms/{slug}/responses",
+            json={"answers": [{"question_id": q1_id, "value": "Cara"}]},
+        ).status_code
+        == 201
+    )
+
+    summary = client.get(f"/api/forms/{fid}/results/summary").json()
+    assert summary["starts"] == 3
+    assert summary["submissions"] == 1
+    by_qid = {q["question_id"]: q for q in summary["questions"]}
+    assert by_qid[q1_id]["answered_count"] == 3
+    assert by_qid[q1_id]["total_answers"] == 1
+    assert by_qid[q2_id]["answered_count"] == 2
+    assert by_qid[q2_id]["total_answers"] == 1
+    assert by_qid[q3_id]["answered_count"] == 1
+    assert by_qid[q3_id]["total_answers"] == 1
+
+
+def test_logic_jumps_validation_snapshot_and_submit_skipping_required(
+    client: TestClient,
+) -> None:
+    created = client.post("/api/forms", json={"title": "Branching Flow"}).json()
+    fid = created["id"]
+    q1 = client.patch(
+        f"/api/forms/{fid}/questions/{created['questions'][0]['id']}",
+        json={"type": "yes_no", "title": "Interested in Pro?", "required": True},
+    ).json()
+    q2 = client.post(
+        f"/api/forms/{fid}/questions",
+        json={"type": "short_text", "title": "Why not?", "required": True},
+    ).json()
+    q3 = client.post(
+        f"/api/forms/{fid}/questions",
+        json={"type": "email", "title": "Work email", "required": True},
+    ).json()
+
+    # Self-loop rejected
+    self_loop = client.patch(
+        f"/api/forms/{fid}/questions/{q1['id']}",
+        json={
+            "logic": [
+                {
+                    "id": "r-self",
+                    "op": "equals",
+                    "value": "yes",
+                    "target_type": "question",
+                    "target_question_id": q1["id"],
+                }
+            ]
+        },
+    )
+    assert self_loop.status_code == 422
+
+    # Backward jump rejected (q2 -> q1)
+    backward = client.patch(
+        f"/api/forms/{fid}/questions/{q2['id']}",
+        json={
+            "logic": [
+                {
+                    "id": "r-back",
+                    "op": "contains",
+                    "value": "price",
+                    "target_type": "question",
+                    "target_question_id": q1["id"],
+                }
+            ]
+        },
+    )
+    assert backward.status_code == 422
+
+    # Valid forward jump: q1 == "yes" -> q3 (skipping required q2), q2 == "skip" -> ending
+    ok_q1 = client.patch(
+        f"/api/forms/{fid}/questions/{q1['id']}",
+        json={
+            "logic": [
+                {
+                    "id": "r-yes",
+                    "op": "equals",
+                    "value": "yes",
+                    "target_type": "question",
+                    "target_question_id": q3["id"],
+                }
+            ]
+        },
+    )
+    assert ok_q1.status_code == 200
+    assert len(ok_q1.json()["logic"]) == 1
+
+    ok_q2 = client.patch(
+        f"/api/forms/{fid}/questions/{q2['id']}",
+        json={
+            "logic": [
+                {
+                    "id": "r-end",
+                    "op": "contains",
+                    "value": "nope",
+                    "target_type": "ending",
+                    "target_question_id": None,
+                }
+            ]
+        },
+    )
+    assert ok_q2.status_code == 200
+
+    # Reorder that would turn q1 -> q3 into a backward jump must be rejected
+    bad_reorder = client.put(
+        f"/api/forms/{fid}/questions/reorder",
+        json={"question_ids": [q3["id"], q1["id"], q2["id"]]},
+    )
+    assert bad_reorder.status_code == 422
+
+    # Publish & verify snapshot includes logic rules
+    slug = client.post(f"/api/forms/{fid}/publish").json()["slug"]
+    pub = client.get(f"/api/public/forms/{slug}").json()
+    pub_q1 = next(q for q in pub["questions"] if q["id"] == q1["id"])
+    assert pub_q1["logic"][0]["target_question_id"] == q3["id"]
+
+    # Submit response where q1=True jumps to q3, skipping required q2 -> succeeds!
+    r1 = client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": q1["id"], "value": True}]},
+    ).json()["response_id"]
+    sub1 = client.post(
+        f"/api/public/responses/{r1}/submit",
+        json={"answers": [{"question_id": q3["id"], "value": "pro@example.com"}]},
+    )
+    assert sub1.status_code == 200
+
+    # Submit response where q1=False -> q2="nope thanks" jumps to ending, skipping required q3 -> succeeds!
+    r2 = client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": q1["id"], "value": False}]},
+    ).json()["response_id"]
+    sub2 = client.post(
+        f"/api/public/responses/{r2}/submit",
+        json={"answers": [{"question_id": q2["id"], "value": "nope thanks"}]},
+    )
+    assert sub2.status_code == 200
+
+    # Duplicate form remaps logic target IDs to the duplicated questions
+    dup = client.post(f"/api/forms/{fid}/duplicate").json()
+    dup_q1, dup_q3 = dup["questions"][0], dup["questions"][2]
+    assert dup_q1["logic"][0]["target_question_id"] == dup_q3["id"]
+
+
+def test_file_upload_validation_storage_download_and_csv(
+    client: TestClient,
+    anon_client: TestClient,
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(get_settings(), "upload_dir", str(tmp_path / "uploads"))
+
+    created = client.post("/api/forms", json={"title": "Resume Intake"}).json()
+    fid = created["id"]
+    q_file = client.patch(
+        f"/api/forms/{fid}/questions/{created['questions'][0]['id']}",
+        json={
+            "type": "file_upload",
+            "title": "Upload your resume",
+            "required": True,
+            "settings": {"max_file_size_mb": 1, "allowed_extensions": ["pdf", "txt"]},
+        },
+    ).json()
+    qid = q_file["id"]
+    slug = client.post(f"/api/forms/{fid}/publish").json()["slug"]
+
+    # Disallowed extension rejected
+    bad_ext = anon_client.post(
+        f"/api/public/forms/{slug}/upload?question_id={qid}",
+        files={"file": ("malware.exe", b"MZ-bad", "application/octet-stream")},
+    )
+    assert bad_ext.status_code == 422
+
+    # Empty file rejected
+    empty_res = anon_client.post(
+        f"/api/public/forms/{slug}/upload?question_id={qid}",
+        files={"file": ("empty.pdf", b"", "application/pdf")},
+    )
+    assert empty_res.status_code == 422
+
+    # Oversize file (> 1 MB) rejected
+    big_res = anon_client.post(
+        f"/api/public/forms/{slug}/upload?question_id={qid}",
+        files={"file": ("huge.pdf", b"a" * (1024 * 1024 + 10), "application/pdf")},
+    )
+    assert big_res.status_code == 422
+
+    # Valid upload with unsafe traversal filename is sanitized and stored inside upload_dir
+    ok_upload = anon_client.post(
+        f"/api/public/forms/{slug}/upload?question_id={qid}",
+        files={"file": ("../../My Resume (2026)!.pdf", b"%PDF-1.4 sample", "application/pdf")},
+    )
+    assert ok_upload.status_code == 201, ok_upload.text
+    meta = ok_upload.json()
+    assert meta["filename"] == "My_Resume_2026_.pdf"
+    assert meta["size_bytes"] == len(b"%PDF-1.4 sample")
+
+    # Submit response with uploaded file metadata
+    start = anon_client.post(
+        f"/api/public/forms/{slug}/responses",
+        json={"answers": [{"question_id": qid, "value": meta}]},
+    )
+    assert start.status_code == 201
+    rid = start.json()["response_id"]
+    assert anon_client.post(f"/api/public/responses/{rid}/submit", json={"answers": []}).status_code == 200
+
+    # Unauthenticated download blocked
+    assert (
+        anon_client.get(f"/api/forms/{fid}/results/files/{meta['file_id']}").status_code == 401
+    )
+
+    # Owner download succeeds with safe filename & original bytes
+    dl = client.get(f"/api/forms/{fid}/results/files/{meta['file_id']}")
+    assert dl.status_code == 200
+    assert dl.content == b"%PDF-1.4 sample"
+    assert "My_Resume_2026_.pdf" in dl.headers.get("content-disposition", "")
+
+    # CSV export includes safe filename
+    csv_res = client.get(f"/api/forms/{fid}/results/export.csv")
+    assert csv_res.status_code == 200
+    assert "My_Resume_2026_.pdf" in csv_res.text

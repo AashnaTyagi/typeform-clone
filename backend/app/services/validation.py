@@ -145,6 +145,22 @@ def validate_answer_for_question(
             return None, "Selected option does not belong to this question."
         return raw_value, None
 
+    if q_type == "file_upload":
+        if not isinstance(raw_value, dict):
+            return None, "Please upload a valid file."
+        file_id = str(raw_value.get("file_id") or "").strip()
+        filename = str(raw_value.get("filename") or "").strip()
+        if not file_id or not filename:
+            return None, "Please upload a valid file."
+        size_bytes = int(raw_value.get("size_bytes") or 0)
+        content_type = str(raw_value.get("content_type") or "application/octet-stream")
+        return {
+            "file_id": file_id,
+            "filename": filename,
+            "size_bytes": size_bytes,
+            "content_type": content_type,
+        }, None
+
     if q_type not in QUESTION_TYPE_REGISTRY:
         return None, f"Unsupported question type: {q_type}"
 
@@ -187,6 +203,10 @@ def format_answer_display(
         return option_labels.get(str(value), str(value))
     if q_type == "dropdown":
         return option_labels.get(str(value), str(value))
+    if q_type == "file_upload":
+        if isinstance(value, dict):
+            return str(value.get("filename") or "")
+        return str(value)
     return str(value)
 
 

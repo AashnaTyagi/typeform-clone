@@ -30,6 +30,7 @@ class Question(Base):
     required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     settings: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    logic: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     form: Mapped["Form"] = relationship("Form", back_populates="questions")

@@ -10,7 +10,7 @@ from app.schemas.results import (
     ResponsesPageOut,
     ResultsSummaryOut,
 )
-from app.services import results_service
+from app.services import results_service, upload_service
 from app.services.auth_service import get_current_user
 
 router = APIRouter(prefix="/api/forms/{form_id}/results", tags=["results"])
@@ -65,4 +65,23 @@ def export_csv(
         content=csv_content,
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/files/{file_id}")
+def download_uploaded_file(
+    form_id: str,
+    file_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    record, data = upload_service.get_uploaded_file_for_download(
+        db, form_id, file_id, user_id=current_user.id
+    )
+    return Response(
+        content=data,
+        media_type=record.content_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{record.original_filename}"',
+        },
     )

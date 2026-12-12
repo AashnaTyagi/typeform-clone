@@ -1,6 +1,6 @@
 """Public respondent flow REST endpoints (no auth required)."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -12,8 +12,9 @@ from app.schemas.public import (
     StartResponseRequest,
     SubmitResponseOut,
     SubmitResponseRequest,
+    UploadedFileOut,
 )
-from app.services import public_service
+from app.services import public_service, upload_service
 
 router = APIRouter(prefix="/api/public", tags=["public"])
 
@@ -57,3 +58,19 @@ def submit_response(
     db: Session = Depends(get_db),
 ) -> SubmitResponseOut:
     return public_service.submit_response(db, response_id, payload or SubmitResponseRequest())
+
+
+@router.post(
+    "/forms/{slug}/upload",
+    response_model=UploadedFileOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_public_file(
+    slug: str,
+    request: Request,
+    question_id: str = Query(...),
+    db: Session = Depends(get_db),
+) -> UploadedFileOut:
+    body = await request.body()
+    content_type = request.headers.get("content-type", "")
+    return upload_service.save_public_upload(db, slug, question_id, content_type, body)

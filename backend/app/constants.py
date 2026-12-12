@@ -68,6 +68,16 @@ QUESTION_TYPE_REGISTRY: dict[str, dict[str, Any]] = {
         "default_title": "How would you rate this?",
         "default_settings": {"rating_max": 5},
     },
+    "file_upload": {
+        "label": "File Upload",
+        "group": "Other",
+        "has_options": False,
+        "default_title": "Upload a file",
+        "default_settings": {
+            "max_file_size_mb": 10,
+            "allowed_extensions": ["pdf", "png", "jpg", "jpeg", "doc", "docx", "txt"],
+        },
+    },
 }
 
 VALID_QUESTION_TYPES = frozenset(QUESTION_TYPE_REGISTRY.keys())

@@ -11,12 +11,14 @@ from app.constants import QUESTION_TYPE_REGISTRY
 from app.models import Answer, Form, Question, QuestionOption
 from app.schemas.form import QuestionOut
 from app.schemas.question import (
+    LogicRuleSchema,
     QuestionCreateRequest,
     QuestionOptionInput,
     QuestionReorderRequest,
     QuestionUpdateRequest,
 )
 from app.services.form_service import _serialize_question
+from app.services.logic import validate_logic_rules
 
 
 def _utcnow() -> datetime:
@@ -140,6 +142,18 @@ def create_question(
                 db.add(QuestionOption(question_id=question.id, label=label, position=idx))
 
     _touch_form(form)
+    db.flush()
+    if payload.logic is not None:
+        all_active = list(
+            db.scalars(
+                select(Question)
+                .where(Question.form_id == form_id, Question.deleted_at.is_(None))
+                .order_by(Question.position.asc())
+            )
+        )
+        pos_map = {q.id: q.position for q in all_active}
+        question.logic = validate_logic_rules(payload.logic, question.id, pos_map)
+
     db.commit()
     return _serialize_question(_get_active_question_or_404(db, form_id, question.id))
 
@@ -230,8 +244,30 @@ def update_question(
         question.settings = _normalize_settings(question.type, merged)
     if payload.options is not None and QUESTION_TYPE_REGISTRY[question.type]["has_options"]:
         _sync_options(db, question, payload.options, now)
+    if payload.logic is not None:
+        all_active = list(
+            db.scalars(
+                select(Question)
+                .where(Question.form_id == form_id, Question.deleted_at.is_(None))
+                .order_by(Question.position.asc())
+            )
+        )
+        pos_map = {q.id: q.position for q in all_active}
+        question.logic = validate_logic_rules(payload.logic, question.id, pos_map)
 
     _touch_form(form)
+    db.flush()
+    if payload.logic is not None:
+        all_active = list(
+            db.scalars(
+                select(Question)
+                .where(Question.form_id == form_id, Question.deleted_at.is_(None))
+                .order_by(Question.position.asc())
+            )
+        )
+        pos_map = {q.id: q.position for q in all_active}
+        question.logic = validate_logic_rules(payload.logic, question.id, pos_map)
+
     db.commit()
     return _serialize_question(_get_active_question_or_404(db, form_id, question.id))
 
@@ -266,6 +302,13 @@ def delete_question(
     )
     for idx, q in enumerate(remaining):
         q.position = idx
+        if q.logic:
+            q.logic = [
+                rule
+                for rule in q.logic
+                if rule.get("target_type") != "question"
+                or rule.get("target_question_id") != question_id
+            ]
 
     _touch_form(form)
     db.commit()
@@ -295,6 +338,12 @@ def reorder_questions(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="question_ids must contain every active question ID for this form exactly once.",
         )
+
+    new_pos_map = {qid: idx for idx, qid in enumerate(payload.question_ids)}
+    for qid in payload.question_ids:
+        q = active_by_id[qid]
+        if q.logic:
+            validate_logic_rules(q.logic, qid, new_pos_map)
 
     for idx, qid in enumerate(payload.question_ids):
         active_by_id[qid].position = idx

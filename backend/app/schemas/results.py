@@ -20,6 +20,7 @@ class QuestionBreakdownOut(BaseModel):
     position: int
     deleted: bool = False
     total_answers: int
+    answered_count: int = 0
     stats: dict[str, Any] = Field(default_factory=dict)
 
 

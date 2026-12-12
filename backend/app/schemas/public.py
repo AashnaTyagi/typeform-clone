@@ -11,6 +11,7 @@ from app.schemas.form import (
     ThemeConfig,
     WelcomeScreenConfig,
 )
+from app.schemas.question import LogicRuleSchema
 
 
 class PublicOptionOut(BaseModel):
@@ -27,6 +28,7 @@ class PublicQuestionOut(BaseModel):
     required: bool
     position: int
     settings: dict[str, Any]
+    logic: list[LogicRuleSchema] = Field(default_factory=list)
     options: list[PublicOptionOut] = Field(default_factory=list)
 
 
@@ -73,3 +75,10 @@ class SubmitResponseOut(BaseModel):
     response_id: str
     submitted_at: datetime
     thankyou: ThankYouConfig
+
+
+class UploadedFileOut(BaseModel):
+    file_id: str
+    filename: str
+    size_bytes: int
+    content_type: str

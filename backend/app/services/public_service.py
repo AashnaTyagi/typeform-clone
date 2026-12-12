@@ -13,7 +13,7 @@ from app.constants import (
     DEFAULT_THEME,
     DEFAULT_WELCOME_SCREEN,
 )
-from app.models import Answer, Form, Response
+from app.models import Answer, Form, Response, UploadedFile
 from app.schemas.form import (
     FormSettingsConfig,
     ThankYouConfig,
@@ -32,6 +32,8 @@ from app.schemas.public import (
     SubmitResponseOut,
     SubmitResponseRequest,
 )
+from app.schemas.question import LogicRuleSchema
+from app.services.logic import compute_visited_question_indices
 from app.services.validation import (
     is_empty_value,
     validate_all_answers,
@@ -102,6 +104,7 @@ def get_public_form(db: Session, slug: str) -> PublicFormResponse:
             required=bool(q.get("required", False)),
             position=int(q.get("position", idx)),
             settings=dict(q.get("settings") or {}),
+            logic=[LogicRuleSchema(**r) for r in (q.get("logic") or [])],
             options=[
                 PublicOptionOut(
                     id=o["id"],
@@ -160,6 +163,16 @@ def _upsert_answers_for_response(
         if err:
             field_errors[item.question_id] = err
         else:
+            if q["type"] == "file_upload" and isinstance(norm_val, dict):
+                exists = db.scalar(
+                    select(UploadedFile.id).where(
+                        UploadedFile.id == norm_val["file_id"],
+                        UploadedFile.form_id == response.form_id,
+                    )
+                )
+                if not exists:
+                    field_errors[item.question_id] = "Uploaded file reference was not found."
+                    continue
             validated_updates.append((item.question_id, norm_val))
 
     if field_errors:
@@ -269,7 +282,20 @@ def submit_response(db: Session, response_id: str, payload: SubmitResponseReques
             detail={"message": "Validation failed", "field_errors": unknown_errors},
         )
 
-    normalized, field_errors = validate_all_answers(snap_questions, merged_raw)
+    visited_indices = compute_visited_question_indices(snap_questions, merged_raw)
+    visited_questions = [snap_questions[i] for i in visited_indices]
+    normalized, field_errors = validate_all_answers(visited_questions, merged_raw)
+    for q in visited_questions:
+        qid = q["id"]
+        if q.get("type") == "file_upload" and qid in normalized and isinstance(normalized[qid], dict):
+            exists = db.scalar(
+                select(UploadedFile.id).where(
+                    UploadedFile.id == normalized[qid]["file_id"],
+                    UploadedFile.form_id == form.id,
+                )
+            )
+            if not exists:
+                field_errors[qid] = "Uploaded file reference was not found."
     if field_errors:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

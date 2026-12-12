@@ -4,6 +4,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+
+class LogicRuleSchema(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    op: Literal["equals", "not_equals", "contains"]
+    value: str = Field(default="", max_length=500)
+    target_type: Literal["question", "ending"]
+    target_question_id: str | None = None
+
 QuestionType = Literal[
     "short_text",
     "long_text",
@@ -13,6 +21,7 @@ QuestionType = Literal[
     "number",
     "yes_no",
     "rating",
+    "file_upload",
 ]
 
 
@@ -36,6 +45,7 @@ class QuestionCreateRequest(BaseModel):
     required: bool = False
     position: int | None = Field(default=None, ge=0)
     settings: dict[str, Any] | None = None
+    logic: list[LogicRuleSchema] | None = None
     options: list[QuestionOptionInput] | None = None
 
 
@@ -45,6 +55,7 @@ class QuestionUpdateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     required: bool | None = None
     settings: dict[str, Any] | None = None
+    logic: list[LogicRuleSchema] | None = None
     options: list[QuestionOptionInput] | None = None
 
     @field_validator("title")

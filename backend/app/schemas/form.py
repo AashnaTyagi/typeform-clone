@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.question import LogicRuleSchema
+
 
 class ThemeConfig(BaseModel):
     bg_color: str = "#FFFFFF"
@@ -70,6 +72,7 @@ class QuestionOut(BaseModel):
     required: bool
     position: int
     settings: dict[str, object]
+    logic: list[LogicRuleSchema] = Field(default_factory=list)
     options: list[QuestionOptionOut] = Field(default_factory=list)
     replaced_question_id: str | None = None
 

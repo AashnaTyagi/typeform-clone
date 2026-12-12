@@ -89,6 +89,16 @@ def _option_label_map(question: Question) -> dict[str, str]:
     return {opt.id: opt.label for opt in question.options}
 
 
+def _has_answer_value(val: Any) -> bool:
+    if val is None:
+        return False
+    if isinstance(val, str):
+        return val.strip() != ""
+    if isinstance(val, list):
+        return len(val) > 0
+    return True
+
+
 def get_results_summary(db: Session, form_id: str, *, user_id: str | None = None) -> ResultsSummaryOut:
     """Compute top-level KPIs and per-question analytics breakdowns."""
     form, all_questions, all_responses = _load_form_with_questions_and_responses(db, form_id, user_id=user_id)
@@ -111,6 +121,12 @@ def get_results_summary(db: Session, form_id: str, *, user_id: str | None = None
         for ans in resp.answers:
             if ans.question_id in answers_by_qid:
                 answers_by_qid[ans.question_id].append((ans, ts))
+
+    all_answered_by_qid: dict[str, set[str]] = {q.id: set() for q in questions}
+    for resp in all_responses:
+        for ans in resp.answers:
+            if ans.question_id in all_answered_by_qid and _has_answer_value(ans.value):
+                all_answered_by_qid[ans.question_id].add(resp.id)
 
     breakdowns: list[QuestionBreakdownOut] = []
     for idx, q in enumerate(questions):
@@ -187,6 +203,22 @@ def get_results_summary(db: Session, form_id: str, *, user_id: str | None = None
                 "average": round(sum(nums) / len(nums), 2) if nums else None,
             }
 
+        elif q.type == "file_upload":
+            latest_files = []
+            for ans, ts in q_answers[:10]:
+                if isinstance(ans.value, dict):
+                    latest_files.append(
+                        {
+                            "value": str(ans.value.get("filename") or ""),
+                            "file_id": ans.value.get("file_id"),
+                            "size_bytes": ans.value.get("size_bytes"),
+                            "submitted_at": ts.isoformat(),
+                        }
+                    )
+                else:
+                    latest_files.append({"value": str(ans.value), "submitted_at": ts.isoformat()})
+            stats = {"latest_answers": latest_files}
+
         else:
             # short_text, long_text, email
             latest = [
@@ -203,6 +235,7 @@ def get_results_summary(db: Session, form_id: str, *, user_id: str | None = None
                 position=idx,
                 deleted=q.deleted_at is not None,
                 total_answers=total,
+                answered_count=len(all_answered_by_qid.get(q.id, ())),
                 stats=stats,
             )
         )

@@ -1,200 +1,323 @@
 # TypeForm
 
-A fullstack conversational form builder and one-question-at-a-time respondent application built with Next.js, TypeScript, Tailwind CSS, FastAPI, SQLAlchemy 2, and SQLite.
+**A full-stack, Typeform-style form builder.** Creators design forms in a drag-and-drop builder, publish them at a shareable link, and collect answers through a polished one-question-at-a-time experience. Results come with analytics, drop-off charts and CSV export.
+
+![Next.js](https://img.shields.io/badge/Next.js_15-000000?style=flat&logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat&logo=tailwindcss&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat&logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat&logo=sqlite&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-55_passing-2EA44F?style=flat)
 
 > Student assignment project. Not affiliated with Typeform.
 
----
+## Live demo
+
+| | |
+| --- | --- |
+| **Application** | https://typeform-clone-pi-blond.vercel.app |
+| **API health check** | https://typeform-api-pqmd.onrender.com/api/health |
+| **Source code** | https://github.com/AashnaTyagi/typeform-clone |
+
+On the login page, click **Continue as demo account** (or sign in with `creator@example.com` / `demo1234`). The demo comes with two published forms, each holding 16 submitted responses, and one draft.
+
+> **Free hosting notice.** The backend runs on Render's free plan. It goes to sleep when idle, so the first request can take around a minute to wake it. Its storage is temporary: when the service restarts or redeploys, the database is reset and the demo data is created again. Anything you create in the live demo is not kept permanently.
+
+## Contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture overview](#architecture-overview)
+- [Database schema](#database-schema)
+- [API overview](#api-overview)
+- [Getting started](#getting-started)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Design decisions](#design-decisions)
+- [Assumptions and limitations](#assumptions-and-limitations)
 
 ## Features
 
-- **Creator Workspace (`/workspace`)**:
-  - Manage draft and published forms with search, sorting (`Last updated`, `Date created`, `Alphabetical`), List/Grid views, rename, duplicate, publish/unpublish, and delete.
-  - Pre-seeded with two published sample forms (each with 16 submitted responses + 2 partial starts) and one draft form.
-- **3-Column Form Builder (`/forms/[id]/create`)**:
-  - Add, edit, duplicate, reorder (`dnd-kit`), and delete questions across 9 types: **Short Text**, **Long Text**, **Multiple Choice** (single/multi-select), **Dropdown**, **Email**, **Number**, **Yes/No**, **Rating** (3–10 stars), and **File Upload** (configurable max MB and allowed extensions).
-  - Configure per-question **Logic Jumps** (`equals`, `not_equals`, `contains`) to jump to a later question or ending, validated server-side against backward jumps and loops.
-  - Customize welcome screen, thank-you ending, form settings (progress bar, navigation arrows, question numbers, confirm button label, close date, response limit), creator light/dark/system theme, fonts (`Inter`, `Newsreader`, `DM Sans`, `JetBrains Mono`), and custom form colors.
-  - Interactive desktop/mobile draft preview modal without polluting live analytics.
-- **Share & Publishing (`/forms/[id]/share`)**:
-  - Publish, unpublish, or republish frozen form snapshots, customize public `/to/[slug]` URLs, copy share links, and copy iframe embed snippets.
-- **Public Respondent Flow (`/to/[slug]`)**:
-  - No authentication required.
-  - One-question-at-a-time layout with Framer Motion transitions, progress bar, keyboard shortcuts (`Enter`, `ArrowUp`/`ArrowDown`, `A–Z`, `Y/N`, `1–0` rating), searchable dropdown, client + server validation, lazy response session creation on first answer, and `409 Conflict` lock after submission.
-- **Results & CSV Export (`/forms/[id]/results`)**:
-  - **Form performance**: Views, Starts, Submissions, Completion rate, Time to complete, conversion funnel, and per-question drop-off chart (including partial answers).
-  - **Response summary**: Per-question breakdowns across all 9 types (option bars, star distributions, numeric min/avg/max, recent text answers, downloadable uploaded files) with archived-question preservation.
-  - **Responses & CSV**: Searchable, paginated submissions table, full individual response modal with file downloads, and formula-injection-safe CSV export.
-- **Public Pages & Placeholders**:
-  - Marketing landing page (`/`), simplified demo auth (`/login`, `/signup`), `/pricing`, and workspace placeholder tabs (`Contacts`, `Automations`, `Insights`, `Pages`, `Research Flow`).
+### Form builder (`/forms/[id]/create`)
 
----
+- Three-column layout: pages list, live canvas with inline editing, and a settings inspector.
+- Nine question types: short text, long text, multiple choice (single or multiple selection), dropdown, email, number, yes/no, rating (3 to 10 stars) and file upload.
+- Add, edit, duplicate, delete and **drag-and-drop reorder** questions (`dnd-kit`).
+- Per-question settings: required toggle, description, choices, rating scale, and file size and type limits.
+- **Logic jumps** (`equals`, `not_equals`, `contains`) that send a respondent to a later question or ending. The server rejects backward jumps and loops.
+- Welcome screen, thank-you screen, form settings (progress bar, navigation arrows, question numbers, button label, close date, response limit), custom colours and fonts, and a creator light/dark/system theme.
+- **Live preview** in desktop and phone frames. Preview never creates real responses or uploads.
 
-## Tech Stack
+### Publishing and sharing (`/forms/[id]/share`)
 
-- **Frontend**: Next.js 15 (App Router), React 18, TypeScript (strict), Tailwind CSS, `@dnd-kit/core` & `@dnd-kit/sortable`, `framer-motion`, `lucide-react`
-- **Backend**: Python 3.12, FastAPI, SQLAlchemy 2, Pydantic v2, Uvicorn
-- **Database**: SQLite (with `PRAGMA foreign_keys=ON`)
-- **Testing**: `pytest` + FastAPI `TestClient`
+- Publish, unpublish and republish. Publishing freezes the form into a snapshot, so later edits never change a live form until you republish.
+- Editable public link, copy-to-clipboard, embed code, QR code, and email and social share links.
 
----
+### Respondent flow (`/to/[slug]`)
 
-## Local Setup
+- No login required.
+- Full-screen, one question at a time, with animated transitions and a progress bar that follows the branching path.
+- Keyboard navigation: `Enter` to continue, `Arrow Up/Down` to move, letter keys for choices, `Y/N` for yes/no, number keys for ratings.
+- Client and server validation, partial answers saved as the respondent goes, and a lock after submission.
+
+### Results (`/forms/[id]/results`)
+
+- **Form performance:** views, starts, submissions, completion rate, time to complete, a conversion funnel and a per-question drop-off chart.
+- **Response summary:** per-question statistics for every type, such as option bars, star distributions, and numeric minimum, average and maximum.
+- **Responses:** a searchable, paginated table, a full single-response view, file downloads and a formula-injection-safe CSV export.
+
+### Workspace and account
+
+- Forms list with status, response count and completion rate; search, sort, list and grid views; create, rename, duplicate, publish and delete.
+- Email and password accounts (bcrypt, JWT), with per-user data isolation.
+- Organization page with workspace rename, members and plan usage.
+- Landing, pricing, login and signup pages with light and dark mode.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | Next.js 15 (App Router), React 18, TypeScript (strict), Tailwind CSS, `@dnd-kit`, `framer-motion`, `lucide-react` |
+| Backend | Python, FastAPI, SQLAlchemy 2, Pydantic v2, Uvicorn, PyJWT, bcrypt |
+| Database | SQLite, with foreign keys enforced |
+| Testing | `pytest` with FastAPI `TestClient`; Vitest, jsdom and React Testing Library |
+| Hosting | Vercel (frontend), Render (backend) |
+
+## Architecture overview
+
+```mermaid
+flowchart LR
+    C[Creator] -->|JWT| W
+    R[Respondent] -->|no login| W
+    W["Next.js app<br/>(Vercel)"] -->|REST / JSON| A["FastAPI<br/>(Render)"]
+    A --> D[("SQLite")]
+    A --> F[("Uploaded files")]
+```
+
+### Project structure
+
+```
+typeform-clone/
+├── backend/
+│   ├── app/
+│   │   ├── routers/     Thin HTTP layer: auth, account, forms, questions, public, results, health
+│   │   ├── services/    Business rules: validation, branching logic, publishing, uploads, analytics, rate limiting, seeding
+│   │   ├── models/      SQLAlchemy ORM models (8 tables)
+│   │   ├── schemas/     Pydantic request and response contracts
+│   │   ├── config.py    Environment-driven settings
+│   │   ├── database.py  Engine, sessions and additive migrations
+│   │   └── main.py      App factory, CORS and startup
+│   └── tests/           26 pytest tests
+├── frontend/
+│   ├── src/
+│   │   ├── app/         Routes: /, /login, /signup, /pricing, /workspace, /organization, /forms/[id]/*, /to/[slug]
+│   │   ├── components/  builder, respondent, results, dashboard, marketing and shared UI
+│   │   └── lib/         API client, question registry, branching logic, respondent rules
+│   └── scripts/         Test runner helper
+├── render.yaml          Render configuration
+└── README.md
+```
+
+### How the layers fit together
+
+- **Routers** only parse the request and call a service. **Services** hold the rules and transactions. This keeps endpoints short and the logic testable.
+- `frontend/src/lib/question-registry.ts` is the single source of truth for the nine question types: label, icon, defaults, client validation and how results are displayed.
+- `frontend/src/lib/logic.ts` mirrors the server's branching code, so the client and the server always agree on which questions a respondent should see.
+- `frontend/src/lib/respondent.ts` holds the keyboard and file rules shared by the public form and the builder preview, so the two behave the same.
+- `frontend/src/lib/api.ts` is a typed fetch client that turns FastAPI error details into field-level messages.
+
+## Database schema
+
+```mermaid
+erDiagram
+    USERS ||--o{ FORMS : owns
+    FORMS ||--o{ QUESTIONS : contains
+    QUESTIONS ||--o{ QUESTION_OPTIONS : offers
+    FORMS ||--o{ RESPONSES : receives
+    RESPONSES ||--o{ ANSWERS : holds
+    QUESTIONS ||--o{ ANSWERS : answered_in
+    FORMS ||--o{ UPLOADED_FILES : stores
+```
+
+| Table | Purpose | Key columns |
+| --- | --- | --- |
+| `users` | Creator accounts | `id`, `name`, `email` (unique), `password_hash`, `workspace_name`, `created_at` |
+| `forms` | Form definition and state | `id`, `user_id` (FK), `title`, `slug` (unique), `status` (`draft` or `published`), `theme`, `welcome_screen`, `thankyou`, `settings` (JSON), `published_snapshot` (JSON), `views`, `created_at`, `updated_at`, `published_at` |
+| `questions` | Ordered questions of a form | `id`, `form_id` (FK), `type`, `title`, `description`, `required`, `position`, `settings` (JSON), `logic` (JSON), `deleted_at` |
+| `question_options` | Choices for choice and dropdown questions | `id`, `question_id` (FK), `label`, `position`, `deleted_at` |
+| `responses` | One respondent session | `id`, `form_id` (FK), `started_at`, `submitted_at` |
+| `answers` | One answer to one question | `id`, `response_id` (FK), `question_id` (FK), `value` (JSON), `updated_at`; unique on (`response_id`, `question_id`) |
+| `uploaded_files` | Files sent with file-upload answers | `id`, `form_id` (FK), `question_id`, `original_filename`, `stored_filename`, `content_type`, `size_bytes`, `created_at` |
+| `app_meta` | Internal flags, such as "demo data already seeded" | `key`, `value` |
+
+**Integrity rules**
+
+- Deleting a user or form cascades to its questions, responses and files.
+- Questions and options are **soft-deleted** (`deleted_at`), and `answers.question_id` does not cascade, so removing a question never erases past responses.
+- `published_snapshot` holds the exact form that respondents see. It is replaced only when the creator publishes again.
+- Indexes cover the common lookups: forms by user and update time, active questions by position, responses by submission time.
+- New columns are added through additive `ALTER TABLE` migrations, so an existing database keeps working after an upgrade.
+
+## API overview
+
+All creator routes need `Authorization: Bearer <token>` and return `403` for forms that belong to another user. Public routes need no login and only serve published forms. Interactive documentation is available at `/docs` on the backend.
+
+| Group | Endpoint | Description |
+| --- | --- | --- |
+| Health | `GET /api/health` | Service status |
+| Auth | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me` | Email and password accounts with JWT |
+| Account | `PATCH /api/account/workspace` | Rename the workspace |
+| Account | `GET /api/account/members`, `GET /api/account/usage` | Members and plan usage |
+| Forms | `GET /api/forms` | List forms, with `search`, `sort` and `order` |
+| Forms | `POST /api/forms` | Create a draft |
+| Forms | `GET`, `PATCH`, `DELETE /api/forms/{id}` | Read, update or delete a form |
+| Forms | `POST /api/forms/{id}/duplicate` | Copy a form as a draft |
+| Forms | `POST /api/forms/{id}/publish`, `POST /api/forms/{id}/unpublish` | Create or clear the published snapshot |
+| Questions | `POST /api/forms/{id}/questions` | Add a question |
+| Questions | `PATCH`, `DELETE /api/forms/{id}/questions/{qid}` | Edit or soft-delete a question |
+| Questions | `PUT /api/forms/{id}/questions/reorder` | Save drag-and-drop order |
+| Public | `GET /api/public/forms/{slug}` | Fetch the published form |
+| Public | `POST /api/public/forms/{slug}/view` | Count a view |
+| Public | `POST /api/public/forms/{slug}/responses` | Start a response on the first answer |
+| Public | `PATCH /api/public/responses/{id}/answers` | Save partial answers (`409` once submitted) |
+| Public | `POST /api/public/responses/{id}/submit` | Validate and submit (`409` on a repeat) |
+| Public | `POST /api/public/forms/{slug}/upload` | Upload a file for a file-upload question |
+| Results | `GET /api/forms/{id}/results/summary` | KPIs, funnel and per-question statistics |
+| Results | `GET /api/forms/{id}/results/responses` | Paginated, searchable responses |
+| Results | `GET /api/forms/{id}/results/responses/{rid}` | One response in full |
+| Results | `GET /api/forms/{id}/results/export.csv` | CSV export |
+| Results | `GET /api/forms/{id}/results/files/{file_id}` | Download an uploaded file (owner only) |
+
+Public write routes are rate limited per client and answer `429` with a `Retry-After` header. Upload bodies above 26 MB are rejected with `413` while streaming.
+
+## Getting started
 
 ### Prerequisites
-- Node.js 20+ (tested on Node 22.14)
-- Python 3.11+ (tested on Python 3.12.8)
 
-### 1. Environment Variables
-Copy `.env.example` (or `backend/.env.example` and `frontend/.env.example`) as a reference:
-- **Backend (`backend/.env` optional)**:
-  - `DATABASE_URL=sqlite:///./typeform.db`
-  - `UPLOAD_DIR=./uploads`
-  - `CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`
-  - `APP_ENV=development`
-  - `JWT_SECRET=change-this-secret-in-production`
-  - `JWT_EXPIRE_MINUTES=10080`
-  - `SEED_ON_START=true`
-  - `PUBLIC_RATE_LIMIT_PER_MINUTE=120` (public write requests per client per minute; `0` disables)
-  - `TRUST_PROXY_HEADERS=false` (set `true` only behind a proxy that appends the client IP to `X-Forwarded-For`, such as Render)
-- **Frontend (`frontend/.env.local` optional)**:
-  - `NEXT_PUBLIC_API_URL=http://localhost:8000/api`
+- Node.js 20 or newer
+- Python 3.11 or newer
 
-### 2. Start the Backend
+### 1. Backend
+
 ```bash
 cd backend
 python -m venv .venv
-# Windows PowerShell:
+
+# Windows PowerShell
 .\.venv\Scripts\Activate.ps1
-# macOS / Linux:
+# macOS or Linux
 # source .venv/bin/activate
 
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
-On first startup, the backend creates the SQLite tables and seeds demo forms and responses automatically if the `forms` table is empty.
 
-### 3. Start the Frontend
+On first start the backend creates the tables and seeds the demo creator, two published forms with responses, and one draft. API docs: http://localhost:8000/docs
+
+### 2. Frontend
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:3000` in your browser.
 
-### 4. Run Checks & Tests
+Open http://localhost:3000 and choose **Continue as demo account**.
+
+### Environment variables
+
+Both apps run with defaults for local development. Copy `.env.example` files only if you want to change something.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | `sqlite:///./typeform.db` | Database location |
+| `UPLOAD_DIR` | `./uploads` | Where uploaded files are stored |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed frontend origins |
+| `APP_ENV` | `development` | Environment name |
+| `JWT_SECRET` | development value | **Set a long random value in production** |
+| `JWT_EXPIRE_MINUTES` | `10080` | Token lifetime (seven days) |
+| `SEED_ON_START` | `true` | Create demo data when the database is empty |
+| `PUBLIC_RATE_LIMIT_PER_MINUTE` | `120` | Public write requests per client per minute; `0` disables |
+| `TRUST_PROXY_HEADERS` | `false` | Set `true` only behind a proxy that appends the client IP, such as Render |
+| `NEXT_PUBLIC_API_URL` (frontend) | `http://localhost:8000/api` | Backend base URL |
+
+## Testing
+
 ```bash
-# Backend API & integrity tests
+# Backend: 26 tests
 cd backend
 pytest -q
 
-# Frontend TypeScript & ESLint checks
+# Frontend: typecheck, lint, 29 tests, production build
 cd frontend
 npm run typecheck
 npm run lint
-npm test        # Vitest + React Testing Library (logic, respondent flow, choice reordering)
+npm test
 npm run build
 ```
 
----
+- **Backend:** form CRUD and publishing, every question type from creation to CSV, authorization and data isolation, validation, file-upload hardening, duplicate-submission prevention, close dates and response limits, account endpoints, and rate limiting.
+- **Frontend:** branching and progress logic, keyboard and file rules, and the respondent flow rendered with a mocked API, including back navigation, skipped required questions and preview mode.
 
-## Architecture Overview
+## Deployment
 
-- **Backend Layers (`backend/app/`)**:
-  - `routers/`: Thin HTTP endpoints (`health.py`, `auth.py`, `account.py`, `forms.py`, `questions.py`, `public.py`, `results.py`).
-  - `services/`: Business logic, transaction boundaries, snapshot publishing, validation (`validation.py`), analytics/CSV escaping (`results_service.py`), and idempotent seeding (`seed_service.py`).
-  - `models/` & `schemas/`: SQLAlchemy 2 ORM models and Pydantic v2 request/response contracts.
-- **Frontend Architecture (`frontend/src/`)**:
-  - `lib/question-registry.ts`: Single source of truth for all 9 question types (labels, icons, default settings/options, client validation, and results display mode).
-  - `lib/api.ts`: Typed fetch client with `ApiError` handling for FastAPI `detail` and `field_errors`.
-  - `components/`: Reusable UI primitives (`ui/`), workspace dashboard (`dashboard/`), 3-column builder (`builder/`), respondent runner (`respondent/`), results views (`results/`), and marketing chrome (`marketing/`).
+The app is deployed as two services: the **backend on Render** and the **frontend on Vercel**.
 
----
+### Backend on Render
 
-## Database Schema
+1. In Render, choose **New, Web Service** and connect the repository.
+2. Set **Root Directory** to `backend`.
+3. **Build command:** `pip install -r requirements.txt`
+4. **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+5. **Health check path:** `/api/health`
+6. Add these environment variables:
 
-Eight SQLite tables with `PRAGMA foreign_keys=ON`:
+| Variable | Value |
+| --- | --- |
+| `APP_ENV` | `production` |
+| `DATABASE_URL` | `sqlite:////tmp/typeform.db` |
+| `UPLOAD_DIR` | `/tmp/uploads` |
+| `JWT_SECRET` | a long random string |
+| `JWT_EXPIRE_MINUTES` | `10080` |
+| `SEED_ON_START` | `true` |
+| `TRUST_PROXY_HEADERS` | `true` |
+| `PUBLIC_RATE_LIMIT_PER_MINUTE` | `120` |
+| `CORS_ORIGINS` | the exact Vercel URL, with no trailing slash |
 
-1. **`users`**: Creator accounts (`id`, `name`, `email` unique, `password_hash` bcrypt, `workspace_name` nullable, `created_at`).
-2. **`forms`**: Form metadata, `slug` (unique), `status` (`draft` | `published`), JSON configs (`theme`, `welcome_screen`, `thankyou`, `settings`), frozen `published_snapshot` JSON, `views`, timestamps.
-3. **`questions`**: Ordered per form (`id`, `form_id`, `type`, `title`, `description`, `required`, `position`, `settings` JSON, `logic` JSON, `deleted_at`).
-4. **`question_options`**: Choice/dropdown options (`id`, `question_id`, `label`, `position`, `deleted_at`).
-5. **`responses`**: Respondent sessions (`id`, `form_id`, `started_at`, `submitted_at`). Created lazily on first answer.
-6. **`answers`**: Individual question answers (`id`, `response_id`, `question_id`, `value` JSON, `updated_at`).
-7. **`uploaded_files`**: Respondent uploads (`id`, `form_id`, `question_id`, `original_filename`, `stored_filename`, `content_type`, `size_bytes`, `created_at`). File answers store only a reference; name/size/type are always taken from this table.
-8. **`app_meta`**: Key/value flags such as "demo data already seeded".
+A [`render.yaml`](./render.yaml) with these settings is included for Render Blueprints.
 
-New columns are added by `ensure_sqlite_migrations` with additive `ALTER TABLE ... ADD COLUMN`, so existing databases keep working.
+> **Storage.** The free plan has no persistent disk, so `/tmp` is cleared whenever the service restarts or redeploys. For permanent data, use a paid instance with a disk and set `DATABASE_URL=sqlite:////var/data/typeform.db` and `UPLOAD_DIR=/var/data/uploads`.
 
-**Integrity rules**:
-- `published_snapshot` isolates draft builder edits from live `/to/[slug]` respondents until republished.
-- Questions and options are soft-deleted (`deleted_at`), and `answers.question_id` uses `ON DELETE NO ACTION` so deleting or replacing an answered question preserves historical responses. Deleting an entire form deletes its `responses` first before removing the `form`.
+### Frontend on Vercel
 
----
+1. In Vercel, import the repository.
+2. Set **Root Directory** to `frontend`. Vercel may offer a multi-service setup because the repository has two apps; choose the standalone `frontend` project instead.
+3. Add `NEXT_PUBLIC_API_URL` set to `https://<your-service>.onrender.com/api`.
+4. Deploy, then copy the Vercel URL into Render's `CORS_ORIGINS` and let Render redeploy.
 
-## API Overview
+`NEXT_PUBLIC_API_URL` is baked in at build time, so redeploy the frontend if you change it.
 
-| Group | Endpoint | Description |
-| :--- | :--- | :--- |
-| Health | `GET /api/health` | Service status check |
-| Auth | `POST /api/auth/signup` & `/login`, `GET /api/auth/me` | Email/password accounts with JWT bearer tokens |
-| Account | `PATCH /api/account/workspace` | Rename the signed-in user's workspace |
-| Account | `GET /api/account/members` & `/usage` | Members list (owner only) and Free-plan response usage |
-| Forms | `GET /api/forms` | List forms with `search`, `sort`, `order` |
-| Forms | `POST /api/forms` | Create a new draft form |
-| Forms | `GET / PATCH / DELETE /api/forms/{id}` | Read, update config/slug, or delete form |
-| Forms | `POST /api/forms/{id}/duplicate` | Clone form and questions as a draft |
-| Forms | `POST /api/forms/{id}/publish` & `/unpublish` | Freeze/clear `published_snapshot` |
-| Questions | `POST / PATCH / DELETE /api/forms/{id}/questions` | Create, edit, or soft-delete questions |
-| Questions | `PUT /api/forms/{id}/questions/reorder` | Persist drag-and-drop question ordering |
-| Public | `GET /api/public/forms/{slug}` | Read live `published_snapshot` (no view increment) |
-| Public | `POST /api/public/forms/{slug}/view` | Increment form view count |
-| Public | `POST /api/public/forms/{slug}/responses` | Create response session on first answer |
-| Public | `PATCH /api/public/responses/{id}/answers` | Save partial answers (`409` if submitted) |
-| Public | `POST /api/public/responses/{id}/submit` | Validate and lock submission (`409` on repeat) |
-| Public | `POST /api/public/forms/{slug}/upload?question_id=` | Upload a file for a file-upload question |
-| Results | `GET /api/forms/{id}/results/summary` | KPIs, funnel counts, per-question stats |
-| Results | `GET /api/forms/{id}/results/responses` | Paginated, searchable responses table |
-| Results | `GET /api/forms/{id}/results/responses/{rid}` | Full individual response breakdown |
-| Results | `GET /api/forms/{id}/results/export.csv` | Formula-safe CSV download |
-| Results | `GET /api/forms/{id}/results/files/{file_id}` | Owner-only download of an uploaded file |
+## Design decisions
 
-All `/api/forms/...` and `/api/account/...` routes require a bearer token and return `403` for forms owned by another user. `/api/public/...` routes need no login and only work for published forms. Public write routes (view, start, save, submit, upload) are rate limited per client and return `429` with `Retry-After` when exceeded; upload bodies over 26 MB are rejected with `413` while streaming.
+- **Publish snapshots.** Respondents are always served, and validated against, the frozen snapshot. Creators can keep editing a draft without breaking a live form.
+- **The server is the source of truth.** Every answer is re-validated on the server, the branching path is traced again, and close dates, response limits and submission locks are enforced there. The client checks exist for speed and feedback.
+- **Lazy response sessions.** A response is created when the first answer is saved, so views and starts are tracked separately. This is what makes the completion rate and drop-off chart possible.
+- **Soft deletes.** Removing a question hides it from the builder but keeps past answers readable in results and CSV.
+- **Layered backend.** Routers stay thin, services own the rules, and tests exercise the API end to end.
+- **Shared rules between client and preview.** One module drives keyboard and file behaviour for both the public form and the builder preview.
+- **Abuse protection without extra services.** A per-client, in-memory sliding-window limiter guards public writes, and uploads are size-capped while streaming.
+
+## Assumptions and limitations
+
+- A single demo creator is seeded on first start. Email and password sign-up also works, and each account sees only its own forms.
+- Google and Microsoft sign-in buttons are visible but show a "not available" message.
+- Integrations, webhooks, team sharing and invites, payment questions and the workspace Contacts, Automations and Pages tabs are placeholders.
+- The Free-plan response limit is shown for information and is not enforced.
+- The rate limiter keeps its counters in memory for one process. That suits a single instance but is not shared across several.
+- The sign-in token is stored in `localStorage`. An httpOnly cookie would be stronger against script injection.
+- The pricing page is a visual preview with no checkout.
+- The look and feel follows Typeform closely but is not pixel-identical.
 
 ---
 
-## Deployment (Vercel + Render)
-
-### 1. Deploy the Backend to Render (`render.yaml`)
-The repository includes a root [`render.yaml`](./render.yaml) Blueprint configured with a persistent disk (`mountPath: /var/data`, `sizeGB: 1`) so SQLite data and uploaded files persist across deploys and restarts.
-
-1. Push the repository to GitHub/GitLab.
-2. In Render, click **New + -> Blueprint** and select this repository (or create a **Web Service** with **Root Directory** = `backend`).
-3. Verify settings:
-   - **Build Command**: `pip install -r requirements.txt`
-   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - **Health Check Path**: `/api/health`
-   - **Persistent Disk**: mounted at `/var/data`
-4. Set environment variables:
-   - `APP_ENV=production`
-   - `DATABASE_URL=sqlite:////var/data/typeform.db`
-   - `UPLOAD_DIR=/var/data/uploads`
-   - `JWT_SECRET` (auto-generated by `render.yaml` or set a strong random string)
-   - `SEED_ON_START=true` (seeds demo forms once on first boot; recorded in `app_meta` so deleting demo forms later will not re-seed)
-   - `CORS_ORIGINS=https://<your-vercel-app>.vercel.app` (update after deploying Vercel)
-   - `TRUST_PROXY_HEADERS=true` and `PUBLIC_RATE_LIMIT_PER_MINUTE=120` (already in `render.yaml`)
-5. Deploy and note the service URL, e.g. `https://typeform-api.onrender.com`.
-
-### 2. Deploy the Frontend to Vercel
-1. In Vercel, import the repository and set **Root Directory** to `frontend`.
-2. Add the environment variable:
-   - `NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com/api`
-3. Deploy and copy your production Vercel URL (e.g. `https://typeform-student.vercel.app`).
-4. Go back to Render and set `CORS_ORIGINS=https://typeform-student.vercel.app` (comma-separated if you also keep a preview domain), then trigger a redeploy or environment sync.
-
----
-
-## Assumptions & Coming Soon Features
-
-- A single default demo creator (`creator@example.com`) is seeded on first boot alongside JWT email/password auth (`/login`, `/signup`); `/pricing` is a visual preview without card/checkout processing.
-- Webhooks/integrations, team sharing/invites, Payment question blocks, and workspace CRM/Pages placeholders show "Coming Soon" notifications.
+Built by [Aashna Tyagi](https://github.com/AashnaTyagi). Student assignment project, not affiliated with Typeform.

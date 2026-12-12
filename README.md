@@ -12,8 +12,9 @@ A fullstack conversational form builder and one-question-at-a-time respondent ap
   - Manage draft and published forms with search, sorting (`Last updated`, `Date created`, `Alphabetical`), List/Grid views, rename, duplicate, publish/unpublish, and delete.
   - Pre-seeded with two published sample forms (each with 16 submitted responses + 2 partial starts) and one draft form.
 - **3-Column Form Builder (`/forms/[id]/create`)**:
-  - Add, edit, duplicate, reorder (`dnd-kit`), and delete questions across 8 types: **Short Text**, **Long Text**, **Multiple Choice** (single/multi-select), **Dropdown**, **Email**, **Number**, **Yes/No**, and **Rating** (3–10 stars).
-  - Customize welcome screen, thank-you ending, form settings (progress bar, navigation arrows, question numbers, confirm button label), theme presets, fonts (`Inter`, `Newsreader`, `DM Sans`, `JetBrains Mono`), and custom colors.
+  - Add, edit, duplicate, reorder (`dnd-kit`), and delete questions across 9 types: **Short Text**, **Long Text**, **Multiple Choice** (single/multi-select), **Dropdown**, **Email**, **Number**, **Yes/No**, **Rating** (3–10 stars), and **File Upload** (configurable max MB and allowed extensions).
+  - Configure per-question **Logic Jumps** (`equals`, `not_equals`, `contains`) to jump to a later question or ending, validated server-side against backward jumps and loops.
+  - Customize welcome screen, thank-you ending, form settings (progress bar, navigation arrows, question numbers, confirm button label, close date, response limit), creator light/dark/system theme, fonts (`Inter`, `Newsreader`, `DM Sans`, `JetBrains Mono`), and custom form colors.
   - Interactive desktop/mobile draft preview modal without polluting live analytics.
 - **Share & Publishing (`/forms/[id]/share`)**:
   - Publish, unpublish, or republish frozen form snapshots, customize public `/to/[slug]` URLs, copy share links, and copy iframe embed snippets.
@@ -21,9 +22,9 @@ A fullstack conversational form builder and one-question-at-a-time respondent ap
   - No authentication required.
   - One-question-at-a-time layout with Framer Motion transitions, progress bar, keyboard shortcuts (`Enter`, `ArrowUp`/`ArrowDown`, `A–Z`, `Y/N`, `1–0` rating), searchable dropdown, client + server validation, lazy response session creation on first answer, and `409 Conflict` lock after submission.
 - **Results & CSV Export (`/forms/[id]/results`)**:
-  - **Form performance**: Views, Starts, Submissions, Completion rate, Time to complete, and conversion funnel.
-  - **Response summary**: Per-question breakdowns across all 8 types (option bars, star distributions, numeric min/avg/max, recent text answers) with archived-question preservation.
-  - **Responses & CSV**: Searchable, paginated submissions table, full individual response modal, and formula-injection-safe CSV export.
+  - **Form performance**: Views, Starts, Submissions, Completion rate, Time to complete, conversion funnel, and per-question drop-off chart (including partial answers).
+  - **Response summary**: Per-question breakdowns across all 9 types (option bars, star distributions, numeric min/avg/max, recent text answers, downloadable uploaded files) with archived-question preservation.
+  - **Responses & CSV**: Searchable, paginated submissions table, full individual response modal with file downloads, and formula-injection-safe CSV export.
 - **Public Pages & Placeholders**:
   - Marketing landing page (`/`), simplified demo auth (`/login`, `/signup`), `/pricing`, and workspace placeholder tabs (`Contacts`, `Automations`, `Insights`, `Pages`, `Research Flow`).
 
@@ -45,11 +46,15 @@ A fullstack conversational form builder and one-question-at-a-time respondent ap
 - Python 3.11+ (tested on Python 3.12.8)
 
 ### 1. Environment Variables
-Copy `.env.example` as a reference:
+Copy `.env.example` (or `backend/.env.example` and `frontend/.env.example`) as a reference:
 - **Backend (`backend/.env` optional)**:
   - `DATABASE_URL=sqlite:///./typeform.db`
+  - `UPLOAD_DIR=./uploads`
   - `CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000`
   - `APP_ENV=development`
+  - `JWT_SECRET=change-this-secret-in-production`
+  - `JWT_EXPIRE_MINUTES=10080`
+  - `SEED_ON_START=true`
 - **Frontend (`frontend/.env.local` optional)**:
   - `NEXT_PUBLIC_API_URL=http://localhost:8000/api`
 
@@ -143,21 +148,37 @@ Six normalized SQLite tables with `PRAGMA foreign_keys=ON`:
 
 ---
 
-## Deployment Notes
+## Deployment (Vercel + Render)
 
-- **Frontend (`frontend/`) — Vercel**:
-  - Set Root Directory to `frontend`.
-  - Set environment variable `NEXT_PUBLIC_API_URL` to your deployed backend API URL (e.g. `https://your-backend.onrender.com/api`).
-- **Backend (`backend/`) — Render or Railway**:
-  - Set Root Directory to `backend`.
-  - Build command: `pip install -r requirements.txt`
-  - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-  - Set `CORS_ORIGINS` to your Vercel frontend origin (e.g. `https://your-app.vercel.app`).
-  - **Important SQLite persistence note**: On free/ephemeral container tiers (such as Render free web services or Railway containers without a mounted volume), the local `typeform.db` SQLite file resets to the seeded state whenever the service restarts or redeploys. To persist user-created forms and submissions across restarts, attach a persistent disk/volume (e.g. pointing `DATABASE_URL=sqlite:////data/typeform.db`) or switch `DATABASE_URL` to PostgreSQL.
+### 1. Deploy the Backend to Render (`render.yaml`)
+The repository includes a root [`render.yaml`](./render.yaml) Blueprint configured with a persistent disk (`mountPath: /var/data`, `sizeGB: 1`) so SQLite data and uploaded files persist across deploys and restarts.
+
+1. Push the repository to GitHub/GitLab.
+2. In Render, click **New + -> Blueprint** and select this repository (or create a **Web Service** with **Root Directory** = `backend`).
+3. Verify settings:
+   - **Build Command**: `pip install -r requirements.txt`
+   - **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path**: `/api/health`
+   - **Persistent Disk**: mounted at `/var/data`
+4. Set environment variables:
+   - `APP_ENV=production`
+   - `DATABASE_URL=sqlite:////var/data/typeform.db`
+   - `UPLOAD_DIR=/var/data/uploads`
+   - `JWT_SECRET` (auto-generated by `render.yaml` or set a strong random string)
+   - `SEED_ON_START=true` (seeds demo forms once on first boot; recorded in `app_meta` so deleting demo forms later will not re-seed)
+   - `CORS_ORIGINS=https://<your-vercel-app>.vercel.app` (update after deploying Vercel)
+5. Deploy and note the service URL, e.g. `https://typeform-api.onrender.com`.
+
+### 2. Deploy the Frontend to Vercel
+1. In Vercel, import the repository and set **Root Directory** to `frontend`.
+2. Add the environment variable:
+   - `NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com/api`
+3. Deploy and copy your production Vercel URL (e.g. `https://typeform-student.vercel.app`).
+4. Go back to Render and set `CORS_ORIGINS=https://typeform-student.vercel.app` (comma-separated if you also keep a preview domain), then trigger a redeploy or environment sync.
 
 ---
 
 ## Assumptions & Coming Soon Features
 
-- A single default creator (`Demo Creator`) is always active; `/login`, `/signup`, and `/pricing` are visual placeholders without passwords, OAuth, or payment forms.
-- Logic jumps/branching, webhooks/integrations, team sharing/invites, Payment & File Upload question blocks, and cross-form Insights are presented as UI previews with "Coming Soon" notifications.
+- A single default demo creator (`creator@example.com`) is seeded on first boot alongside JWT email/password auth (`/login`, `/signup`); `/pricing` is a visual preview without card/checkout processing.
+- Webhooks/integrations, team sharing/invites, Payment question blocks, and workspace CRM/Pages placeholders show "Coming Soon" notifications.

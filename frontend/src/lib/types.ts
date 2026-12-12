@@ -2,7 +2,22 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  workspace_name?: string | null;
   created_at: string;
+}
+
+export interface OrgMember {
+  id: string;
+  name: string;
+  email: string;
+  role: "owner";
+}
+
+export interface PlanUsage {
+  plan: string;
+  responses_used: number;
+  response_limit: number;
+  member_count: number;
 }
 
 export interface AuthTokenResponse {

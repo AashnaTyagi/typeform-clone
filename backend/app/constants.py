@@ -9,6 +9,9 @@ DEFAULT_USER_NAME = "Demo Creator"
 DEFAULT_USER_EMAIL = "creator@example.com"
 DEFAULT_USER_DEMO_PASSWORD = "demo1234"
 
+FREE_PLAN_NAME = "Free"
+FREE_PLAN_RESPONSE_LIMIT = 10
+
 QUESTION_TYPE_REGISTRY: dict[str, dict[str, Any]] = {
     "short_text": {
         "label": "Short Text",

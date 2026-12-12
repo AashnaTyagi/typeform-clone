@@ -21,6 +21,7 @@ class UserOut(BaseModel):
     id: str
     name: str
     email: str
+    workspace_name: str | None = None
     created_at: datetime
 
 

@@ -3,6 +3,8 @@ import type {
   AnswerItemInput,
   AuthTokenResponse,
   AuthUser,
+  OrgMember,
+  PlanUsage,
   FormDetail,
   FormListItem,
   FormSettingsConfig,
@@ -407,6 +409,19 @@ export const api = {
       anchor.click();
       anchor.remove();
       window.URL.revokeObjectURL(url);
+    },
+  },  account: {
+    updateWorkspace(workspaceName: string): Promise<AuthUser> {
+      return request<AuthUser>("/account/workspace", {
+        method: "PATCH",
+        body: JSON.stringify({ workspace_name: workspaceName }),
+      });
+    },
+    members(): Promise<OrgMember[]> {
+      return request<OrgMember[]>("/account/members");
+    },
+    usage(): Promise<PlanUsage> {
+      return request<PlanUsage>("/account/usage");
     },
   },
 };

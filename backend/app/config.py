@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 10080
     upload_dir: str = "./uploads"
     seed_on_start: bool = True
+    # Max public write requests (start/save/submit/upload/view) per client per minute; 0 disables.
+    public_rate_limit_per_minute: int = 120
+    # Set true only behind a proxy that appends the client IP to X-Forwarded-For (e.g. Render).
+    trust_proxy_headers: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

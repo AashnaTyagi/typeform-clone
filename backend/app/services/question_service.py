@@ -75,14 +75,73 @@ def _sync_options(
             opt.deleted_at = now
 
 
+def _settings_error(message: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=message)
+
+
+def _optional_number(merged: dict[str, Any], key: str, label: str) -> float | None:
+    """Coerce an optional numeric setting, rejecting values that would break validation later."""
+    raw = merged.get(key)
+    if raw is None or (isinstance(raw, str) and raw.strip() == ""):
+        merged[key] = None
+        return None
+    if isinstance(raw, bool):
+        raise _settings_error(f"{label} must be a number.")
+    try:
+        num = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise _settings_error(f"{label} must be a number.") from exc
+    if num != num or num in (float("inf"), float("-inf")):
+        raise _settings_error(f"{label} must be a number.")
+    merged[key] = int(num) if num.is_integer() else num
+    return num
+
+
+def _optional_positive_int(merged: dict[str, Any], key: str, label: str, upper: int) -> None:
+    raw = merged.get(key)
+    if raw is None or (isinstance(raw, str) and raw.strip() == ""):
+        merged[key] = None
+        return
+    if isinstance(raw, bool):
+        raise _settings_error(f"{label} must be a whole number.")
+    try:
+        num = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise _settings_error(f"{label} must be a whole number.") from exc
+    if not num.is_integer() or num < 1 or num > upper:
+        raise _settings_error(f"{label} must be a whole number between 1 and {upper}.")
+    merged[key] = int(num)
+
+
 def _normalize_settings(q_type: str, incoming: dict[str, Any] | None) -> dict[str, Any]:
+    """Merge settings onto type defaults and validate the keys the respondent flow relies on."""
     defaults = dict(QUESTION_TYPE_REGISTRY[q_type]["default_settings"])
     if not incoming:
         return defaults
     merged = {**defaults, **incoming}
     if q_type == "rating":
-        rating_max = int(merged.get("rating_max") or 5)
+        raw = merged.get("rating_max")
+        try:
+            rating_max = int(float(raw)) if raw not in (None, "") and not isinstance(raw, bool) else 5
+        except (TypeError, ValueError) as exc:
+            raise _settings_error("Rating scale must be a number between 3 and 10.") from exc
         merged["rating_max"] = max(3, min(10, rating_max))
+    elif q_type == "number":
+        min_v = _optional_number(merged, "min_value", "Minimum value")
+        max_v = _optional_number(merged, "max_value", "Maximum value")
+        if min_v is not None and max_v is not None and min_v > max_v:
+            raise _settings_error("Minimum value cannot be greater than the maximum value.")
+    elif q_type in ("short_text", "long_text"):
+        _optional_positive_int(merged, "max_chars", "Max characters", 100_000)
+    elif q_type == "file_upload":
+        _optional_positive_int(merged, "max_file_size_mb", "Max file size (MB)", 25)
+        if merged.get("max_file_size_mb") is None:
+            merged["max_file_size_mb"] = 10
+        exts = merged.get("allowed_extensions")
+        if not isinstance(exts, list) or not all(isinstance(e, str) for e in exts):
+            raise _settings_error("Allowed file types must be a list of extensions.")
+    if "allow_multiple" in merged:
+        merged["allow_multiple"] = bool(merged["allow_multiple"])
     return merged
 
 

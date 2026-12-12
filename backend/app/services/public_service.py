@@ -76,6 +76,31 @@ def _check_form_open(db: Session, form: Form, settings: FormSettingsConfig) -> N
             )
 
 
+def _canonical_file_answer(
+    db: Session, form_id: str, question_id: str, value: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Return file metadata from the stored upload record, or None if it does not belong here.
+
+    The client only proves which upload it means (file_id); name, size and type come from the
+    server-side record so a respondent cannot spoof them or reuse another question's file.
+    """
+    record = db.scalar(
+        select(UploadedFile).where(
+            UploadedFile.id == value.get("file_id"),
+            UploadedFile.form_id == form_id,
+            UploadedFile.question_id == question_id,
+        )
+    )
+    if not record:
+        return None
+    return {
+        "file_id": record.id,
+        "filename": record.original_filename,
+        "size_bytes": record.size_bytes,
+        "content_type": record.content_type,
+    }
+
+
 def _get_published_form_or_404(db: Session, slug: str) -> Form:
     form = db.scalar(select(Form).where(Form.slug == slug))
     if not form:
@@ -164,15 +189,11 @@ def _upsert_answers_for_response(
             field_errors[item.question_id] = err
         else:
             if q["type"] == "file_upload" and isinstance(norm_val, dict):
-                exists = db.scalar(
-                    select(UploadedFile.id).where(
-                        UploadedFile.id == norm_val["file_id"],
-                        UploadedFile.form_id == response.form_id,
-                    )
-                )
-                if not exists:
+                canonical = _canonical_file_answer(db, response.form_id, item.question_id, norm_val)
+                if canonical is None:
                     field_errors[item.question_id] = "Uploaded file reference was not found."
                     continue
+                norm_val = canonical
             validated_updates.append((item.question_id, norm_val))
 
     if field_errors:
@@ -288,14 +309,11 @@ def submit_response(db: Session, response_id: str, payload: SubmitResponseReques
     for q in visited_questions:
         qid = q["id"]
         if q.get("type") == "file_upload" and qid in normalized and isinstance(normalized[qid], dict):
-            exists = db.scalar(
-                select(UploadedFile.id).where(
-                    UploadedFile.id == normalized[qid]["file_id"],
-                    UploadedFile.form_id == form.id,
-                )
-            )
-            if not exists:
+            canonical = _canonical_file_answer(db, form.id, qid, normalized[qid])
+            if canonical is None:
                 field_errors[qid] = "Uploaded file reference was not found."
+            else:
+                normalized[qid] = canonical
     if field_errors:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

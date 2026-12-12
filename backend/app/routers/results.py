@@ -83,5 +83,6 @@ def download_uploaded_file(
         media_type=record.content_type or "application/octet-stream",
         headers={
             "Content-Disposition": f'attachment; filename="{record.original_filename}"',
+            "X-Content-Type-Options": "nosniff",
         },
     )

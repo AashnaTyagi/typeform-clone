@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.constants import APP_NAME
 from app.database import Base, SessionLocal, engine, ensure_sqlite_migrations
 from app.routers import account, auth, forms, health, public, questions, results
+from app.services.rate_limit import build_public_write_limiter
 from app.services.seed_service import seed_database_if_empty
 
 
@@ -31,6 +32,8 @@ def create_app() -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
+
+    application.state.public_write_limiter = build_public_write_limiter()
 
     application.add_middleware(
         CORSMiddleware,

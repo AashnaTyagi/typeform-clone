@@ -415,6 +415,15 @@ def publish_form(db: Session, form_id: str, *, user_id: str | None = None) -> Fo
             detail="Add at least one question before publishing.",
         )
 
+    for idx, q in enumerate(active, start=1):
+        if QUESTION_TYPE_REGISTRY.get(q.type, {}).get("has_options") and not any(
+            opt.deleted_at is None for opt in q.options
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Question {idx} needs at least one choice before publishing.",
+            )
+
     pos_map = {q.id: q.position for q in active}
     for q in active:
         if q.logic:

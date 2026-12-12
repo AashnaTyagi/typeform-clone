@@ -224,10 +224,15 @@ export function RespondentFlow({
 
       const valueToCheck =
         overrideValue !== undefined ? overrideValue : answers[currentQuestion.id];
-      const errMsg = validateQuestion(currentQuestion, valueToCheck);
-      if (errMsg) {
-        setFieldError(errMsg);
-        return;
+      const freeNav = Boolean(form.settings.free_navigation);
+      const isLastQuestion = step >= total - 1;
+
+      if (!freeNav || isLastQuestion) {
+        const errMsg = validateQuestion(currentQuestion, valueToCheck);
+        if (errMsg) {
+          setFieldError(errMsg);
+          return;
+        }
       }
 
       setFieldError(null);
@@ -235,7 +240,7 @@ export function RespondentFlow({
         void persistPartialAnswer(currentQuestion.id, valueToCheck);
       }
 
-      if (step >= total - 1) {
+      if (isLastQuestion) {
         void handleSubmitAll();
       } else {
         setDirection(1);
@@ -245,6 +250,7 @@ export function RespondentFlow({
     [
       answers,
       currentQuestion,
+      form.settings.free_navigation,
       handleSubmitAll,
       isWelcome,
       persistPartialAnswer,
@@ -582,14 +588,14 @@ export function RespondentFlow({
       </main>
 
       {/* Bottom Controls + Required Public Footer */}
-      <footer className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] opacity-65">
-        <span>
+      <footer className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+        <span className="opacity-65">
           {APP_NAME} · {FOOTER_DISCLAIMER}
         </span>
 
-        {settings.show_navigation_arrows && !isThankYou ? (
-          <div className="flex items-center gap-1.5">
-            <div className="inline-flex items-center rounded-control border border-current/25 overflow-hidden">
+        <div className="flex items-center gap-2 ml-auto">
+          {settings.show_navigation_arrows && !isThankYou ? (
+            <div className="inline-flex items-center rounded-control border border-current/25 overflow-hidden opacity-80">
               <button
                 type="button"
                 onClick={goBack}
@@ -609,8 +615,21 @@ export function RespondentFlow({
                 <ChevronDown className="h-4 w-4" />
               </button>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+
+          {!settings.hide_branding ? (
+            <span
+              className="h-8 px-3 rounded-control inline-flex items-center gap-1.5 text-[11px] font-medium shadow-soft"
+              style={{
+                backgroundColor: theme.button_color,
+                color: theme.button_text_color,
+              }}
+            >
+              <span className="opacity-80">Powered by</span>
+              <strong className="font-semibold">{APP_NAME}</strong>
+            </span>
+          ) : null}
+        </div>
       </footer>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   PieChart,
   RefreshCw,
 } from "lucide-react";
+import { useRequireAuth } from "@/components/auth/AuthProvider";
 import { BuilderHeader } from "@/components/builder/BuilderHeader";
 import { BuilderPreviewModal } from "@/components/builder/BuilderPreviewModal";
 import {
@@ -37,6 +38,7 @@ type ResultsTab = "performance" | "summary" | "responses";
 export default function FormResultsPage(): React.ReactElement {
   const params = useParams<{ id: string }>();
   const formId = params.id;
+  const { checking } = useRequireAuth();
   const { showToast } = useToast();
 
   const [form, setForm] = useState<FormDetail | null>(null);
@@ -84,8 +86,9 @@ export default function FormResultsPage(): React.ReactElement {
   }, [formId]);
 
   useEffect(() => {
+    if (checking) return;
     void loadInitial();
-  }, [loadInitial]);
+  }, [checking, loadInitial]);
 
   const loadResponses = useCallback(async () => {
     setTableLoading(true);
@@ -105,10 +108,10 @@ export default function FormResultsPage(): React.ReactElement {
   }, [debouncedSearch, formId, page, showToast]);
 
   useEffect(() => {
-    if (!loading && !loadError) {
+    if (!checking && !loading && !loadError) {
       void loadResponses();
     }
-  }, [loadError, loadResponses, loading]);
+  }, [checking, loadError, loadResponses, loading]);
 
   const handleOpenDetail = async (responseId: string) => {
     setDetailLoading(true);
@@ -154,7 +157,7 @@ export default function FormResultsPage(): React.ReactElement {
     }
   };
 
-  if (loading) {
+  if (checking || loading) {
     return (
       <div className="min-h-screen bg-appBg flex flex-col">
         <div className="h-14 bg-surface border-b border-borderSubtle animate-pulse" />
@@ -240,14 +243,19 @@ export default function FormResultsPage(): React.ReactElement {
           </div>
 
           <div className="py-2 flex items-center gap-2">
-            <a
-              href={api.results.exportCsvUrl(form.id)}
-              download={`${form.slug}-responses.csv`}
-              className="h-8 px-3 rounded-control border border-borderSubtle bg-surface hover:bg-appBg text-[12px] font-medium text-ink inline-flex items-center gap-1.5 transition-colors"
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                void api.results.downloadCsv(form.id, form.slug).catch((err) => {
+                  const msg = err instanceof ApiError ? err.message : "Could not export CSV.";
+                  showToast("Export failed", { description: msg, variant: "error" });
+                });
+              }}
             >
               <Download className="h-3.5 w-3.5" />
               Export CSV
-            </a>
+            </Button>
           </div>
         </div>
       </div>

@@ -16,6 +16,7 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
+import { useRequireAuth } from "@/components/auth/AuthProvider";
 import { AddContentModal } from "@/components/builder/AddContentModal";
 import { BuilderHeader, type SaveState } from "@/components/builder/BuilderHeader";
 import { BuilderPreviewModal } from "@/components/builder/BuilderPreviewModal";
@@ -42,6 +43,7 @@ import type {
 export default function FormBuilderPage(): React.ReactElement {
   const params = useParams<{ id: string }>();
   const formId = params.id;
+  const { checking } = useRequireAuth();
   const { showToast, comingSoon } = useToast();
 
   const [form, setForm] = useState<FormDetail | null>(null);
@@ -89,13 +91,14 @@ export default function FormBuilderPage(): React.ReactElement {
   }, [formId]);
 
   useEffect(() => {
+    if (checking) return;
     void loadForm();
     const qTimers = questionTimersRef.current;
     return () => {
       if (formTimerRef.current) window.clearTimeout(formTimerRef.current);
       Object.values(qTimers).forEach((t) => window.clearTimeout(t));
     };
-  }, [loadForm]);
+  }, [checking, loadForm]);
 
   const scheduleFormSave = (patch: UpdateFormPayload) => {
     pendingFormPatchRef.current = { ...pendingFormPatchRef.current, ...patch };
@@ -516,7 +519,7 @@ export default function FormBuilderPage(): React.ReactElement {
     }
   };
 
-  if (loading) {
+  if (checking || loading) {
     return (
       <div className="min-h-screen bg-appBg flex flex-col">
         <div className="h-14 bg-surface border-b border-borderSubtle animate-pulse" />

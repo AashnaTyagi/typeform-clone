@@ -12,10 +12,11 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
+import { getInitials, useAuth } from "@/components/auth/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { useToast } from "@/components/ui/ToastProvider";
-import { DEMO_CREATOR } from "@/lib/constants";
+import { Modal } from "@/components/ui/Modal";
+import { APP_NAME, DEMO_CREATOR } from "@/lib/constants";
 import type { FormDetail } from "@/lib/types";
 
 export type BuilderNavTab = "create" | "share" | "results";
@@ -40,9 +41,12 @@ export function BuilderHeader({
   onPublish,
   onOpenPreview,
 }: BuilderHeaderProps): React.ReactElement {
-  const { comingSoon } = useToast();
+  const { user } = useAuth();
+  const displayName = user?.name ?? DEMO_CREATOR.name;
+  const displayInitials = getInitials(displayName);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(form.title);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     setTitleDraft(form.title);
@@ -204,20 +208,61 @@ export function BuilderHeader({
 
         <button
           type="button"
-          onClick={() => comingSoon("Help & documentation")}
-          aria-label="Help"
+          onClick={() => setHelpOpen(true)}
+          aria-label="Help and keyboard shortcuts"
           className="hidden sm:inline-flex items-center justify-center h-8 w-8 rounded-full text-ink-muted hover:text-ink hover:bg-appBg transition-colors"
         >
           <HelpCircle className="h-4 w-4" />
         </button>
 
         <span
-          title={DEMO_CREATOR.name}
+          title={displayName}
           className="hidden sm:inline-flex h-8 w-8 rounded-full bg-[#C7DDF6] text-[#223957] text-[12px] font-semibold items-center justify-center shrink-0"
         >
-          {DEMO_CREATOR.initials}
+          {displayInitials}
         </span>
       </div>
+
+      <Modal
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title={`${APP_NAME} Builder Guide & Shortcuts`}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4 text-[13px]">
+          <div className="space-y-1.5">
+            <h3 className="font-semibold text-ink">Builder workflow</h3>
+            <ul className="space-y-1 text-ink-muted list-disc pl-5">
+              <li>Drag questions in the left Pages rail to reorder them.</li>
+              <li>Edit titles, descriptions, and options directly on the center canvas.</li>
+              <li>Use Design in the toolbar to switch colors, fonts, and theme presets.</li>
+              <li>Click Publish (or Republish) to push edits to the live /to/slug link.</li>
+            </ul>
+          </div>
+
+          <div className="border-t border-borderSubtle pt-3 space-y-2">
+            <h3 className="font-semibold text-ink">Respondent keyboard shortcuts</h3>
+            <div className="grid grid-cols-2 gap-2 text-[12px]">
+              {[
+                { key: "Enter", desc: "Confirm & go next" },
+                { key: "Shift + Enter", desc: "New line in Long Text" },
+                { key: "↑ / ↓", desc: "Previous / next question" },
+                { key: "A – Z", desc: "Pick Multiple Choice option" },
+                { key: "Y / N", desc: "Answer Yes / No" },
+                { key: "1 – 9", desc: "Select Rating score" },
+              ].map((row) => (
+                <div
+                  key={row.key}
+                  className="flex items-center justify-between rounded-control border border-borderSubtle bg-appBg px-2.5 py-1.5"
+                >
+                  <kbd className="font-mono font-semibold text-ink">{row.key}</kbd>
+                  <span className="text-ink-muted">{row.desc}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Modal>
     </header>
   );
 }

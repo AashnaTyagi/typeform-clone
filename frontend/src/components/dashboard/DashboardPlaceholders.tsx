@@ -22,8 +22,15 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { DashboardTab } from "@/components/dashboard/DashboardChrome";
+import type { FormListItem } from "@/lib/types";
 
-export function PlaceholderTabContent({ tab }: { tab: Exclude<DashboardTab, "forms"> }): React.ReactElement {
+export function PlaceholderTabContent({
+  tab,
+  forms = [],
+}: {
+  tab: Exclude<DashboardTab, "forms">;
+  forms?: FormListItem[];
+}): React.ReactElement {
   const { comingSoon } = useToast();
 
   if (tab === "contacts") {
@@ -120,28 +127,103 @@ export function PlaceholderTabContent({ tab }: { tab: Exclude<DashboardTab, "for
   }
 
   if (tab === "insights") {
+    const totalForms = forms.length;
+    const publishedForms = forms.filter((f) => f.status === "published").length;
+    const totalViews = forms.reduce((sum, f) => sum + f.views, 0);
+    const totalStarts = forms.reduce((sum, f) => sum + f.start_count, 0);
+    const totalSubmissions = forms.reduce((sum, f) => sum + f.response_count, 0);
+    const overallCompletion =
+      totalStarts > 0 ? Math.round((totalSubmissions / totalStarts) * 1000) / 10 : 0;
+
     return (
-      <div className="flex-1 p-6 sm:p-10 max-w-[1160px] mx-auto w-full">
-        <div className="rounded-card border border-borderSubtle bg-surface p-12 text-center shadow-soft max-w-3xl mx-auto">
-          <h1 className="text-[22px] font-semibold text-ink leading-snug">
-            Connect the dots across all your forms
-          </h1>
-          <p className="mt-2 text-[14px] text-ink-muted max-w-md mx-auto">
-            Combine responses across multiple forms to spot trends, compare audiences, and surface
-            insights you might miss looking one form at a time.
-          </p>
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <Link
-              href="/pricing"
-              className="inline-flex items-center gap-2 rounded-control bg-upgrade px-4 py-2 text-[13px] font-medium text-white hover:bg-upgrade-hover transition-colors"
-            >
-              <Tag className="h-3.5 w-3.5" />
-              Upgrade plan
-            </Link>
-            <Button variant="secondary" size="md" onClick={() => comingSoon("Cross-form insights")}>
-              Learn more
-            </Button>
+      <div className="flex-1 p-6 sm:p-8 max-w-[1160px] mx-auto w-full space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-[20px] font-semibold text-ink">Workspace insights</h1>
+            <p className="text-[13px] text-ink-muted mt-0.5">
+              Aggregated performance across all {totalForms} form{totalForms === 1 ? "" : "s"} in
+              your workspace ({publishedForms} published).
+            </p>
           </div>
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-2 rounded-control bg-upgrade px-4 py-2 text-[13px] font-medium text-white hover:bg-upgrade-hover transition-colors self-start"
+          >
+            <Tag className="h-3.5 w-3.5" />
+            Compare plans
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            { label: "Total views", value: totalViews.toLocaleString() },
+            { label: "Total starts", value: totalStarts.toLocaleString() },
+            { label: "Total submissions", value: totalSubmissions.toLocaleString() },
+            { label: "Avg completion rate", value: `${overallCompletion}%` },
+          ].map((kpi) => (
+            <div
+              key={kpi.label}
+              className="rounded-card border border-borderSubtle bg-surface p-5 shadow-soft"
+            >
+              <p className="text-[12px] text-ink-muted">{kpi.label}</p>
+              <p className="mt-1 text-[26px] font-semibold text-ink tabular-nums">{kpi.value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="rounded-card border border-borderSubtle bg-surface shadow-soft overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-borderSubtle flex items-center justify-between">
+            <h2 className="text-[14px] font-semibold text-ink">Per-form breakdown</h2>
+            <span className="text-[12px] text-ink-muted">Click a form to view detailed results</span>
+          </div>
+          {forms.length === 0 ? (
+            <div className="p-8 text-center text-[13px] text-ink-muted">
+              No forms yet. Create a form from the Forms tab to start tracking metrics.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[13px]">
+                <thead className="bg-appBg text-ink-muted text-[12px] border-b border-borderSubtle">
+                  <tr>
+                    <th className="px-5 py-2.5 font-medium">Form</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Views</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Starts</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Submissions</th>
+                    <th className="px-5 py-2.5 font-medium text-right">Completion</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-borderSubtle">
+                  {forms.map((form) => (
+                    <tr key={form.id} className="hover:bg-appBg/60">
+                      <td className="px-5 py-3 font-medium text-ink">
+                        <Link
+                          href={`/forms/${form.id}/results`}
+                          className="hover:underline inline-flex items-center gap-1.5"
+                        >
+                          <span>{form.title}</span>
+                          <ArrowRight className="h-3 w-3 text-ink-muted" />
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3 capitalize text-ink-muted">{form.status}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink-muted">
+                        {form.views}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink-muted">
+                        {form.start_count}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums font-medium text-ink">
+                        {form.response_count}
+                      </td>
+                      <td className="px-5 py-3 text-right tabular-nums text-ink">
+                        {form.completion_rate}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     );

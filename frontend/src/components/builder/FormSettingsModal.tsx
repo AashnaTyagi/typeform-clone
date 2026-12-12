@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
 import { useToast } from "@/components/ui/ToastProvider";
+import { APP_NAME } from "@/lib/constants";
 import type { FormSettingsConfig } from "@/lib/types";
 
 interface FormSettingsModalProps {
@@ -17,6 +18,14 @@ interface FormSettingsModalProps {
 
 type SettingsSection = "general" | "access" | "language";
 
+function isoToLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function FormSettingsModal({
   open,
   onClose,
@@ -26,20 +35,67 @@ export function FormSettingsModal({
   const { comingSoon } = useToast();
   const [section, setSection] = useState<SettingsSection>("general");
   const [draft, setDraft] = useState<FormSettingsConfig>(settings);
+  const [closeDateEnabled, setCloseDateEnabled] = useState<boolean>(false);
+  const [closeDateLocal, setCloseDateLocal] = useState<string>("");
+  const [limitEnabled, setLimitEnabled] = useState<boolean>(false);
+  const [limitValue, setLimitValue] = useState<string>("100");
+  const [closedMsgEnabled, setClosedMsgEnabled] = useState<boolean>(false);
+  const [closedMsgText, setClosedMsgText] = useState<string>("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setDraft(settings);
+      setDraft({
+        ...settings,
+        hide_branding: Boolean(settings.hide_branding),
+        free_navigation: Boolean(settings.free_navigation),
+      });
+      setCloseDateEnabled(Boolean(settings.closes_at));
+      setCloseDateLocal(isoToLocalInput(settings.closes_at));
+      setLimitEnabled(settings.max_responses !== null && settings.max_responses !== undefined);
+      setLimitValue(
+        settings.max_responses !== null && settings.max_responses !== undefined
+          ? String(settings.max_responses)
+          : "100"
+      );
+      setClosedMsgEnabled(Boolean(settings.closed_message));
+      setClosedMsgText(settings.closed_message ?? "");
       setSection("general");
     }
   }, [open, settings]);
 
   const handleSave = async () => {
     const cleanedConfirm = draft.confirm_button_text.trim() || "OK";
+
+    let closesAtIso: string | null = null;
+    if (closeDateEnabled && closeDateLocal) {
+      const parsed = new Date(closeDateLocal);
+      if (!Number.isNaN(parsed.getTime())) {
+        closesAtIso = parsed.toISOString();
+      }
+    }
+
+    let maxResponses: number | null = null;
+    if (limitEnabled) {
+      const parsedLimit = Math.floor(Number(limitValue));
+      if (Number.isFinite(parsedLimit) && parsedLimit >= 1) {
+        maxResponses = Math.min(1_000_000, parsedLimit);
+      }
+    }
+
+    const closedMessage = closedMsgEnabled ? closedMsgText.trim() || null : null;
+
     setSaving(true);
     try {
-      await onSave({ ...draft, confirm_button_text: cleanedConfirm });
+      await onSave({
+        ...draft,
+        confirm_button_text: cleanedConfirm,
+        hide_branding: Boolean(draft.hide_branding),
+        free_navigation: Boolean(draft.free_navigation),
+        closes_at: closesAtIso,
+        max_responses: maxResponses,
+        closed_message: closedMessage,
+      });
       onClose();
     } finally {
       setSaving(false);
@@ -48,7 +104,7 @@ export function FormSettingsModal({
 
   return (
     <Modal open={open} onClose={onClose} title="Form settings" maxWidthClass="max-w-2xl">
-      <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-6 pt-1 min-h-[340px]">
+      <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-6 pt-1 min-h-[360px]">
         {/* Left Navigation */}
         <nav className="space-y-1">
           {(
@@ -117,44 +173,136 @@ export function FormSettingsModal({
 
               <div className="pt-3 border-t border-borderSubtle space-y-3">
                 <h3 className="text-[14px] font-semibold text-ink">Preferences</h3>
-                {[
-                  "Hide TypeForm branding",
-                  "Free form navigation",
-                  "Cookie consent banner",
-                ].map((label) => (
-                  <div key={label} className="flex items-center justify-between">
-                    <span className="text-[13px] text-ink-muted">{label}</span>
-                    <Toggle
-                      checked={false}
-                      onChange={() => comingSoon(label)}
-                      label={label}
-                    />
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[13px] text-ink block">
+                      Hide {APP_NAME} branding pill
+                    </span>
+                    <span className="text-[11px] text-ink-muted">
+                      Hides the &ldquo;Powered by {APP_NAME}&rdquo; badge on the respondent screen.
+                    </span>
                   </div>
-                ))}
+                  <Toggle
+                    checked={Boolean(draft.hide_branding)}
+                    onChange={(checked) =>
+                      setDraft((prev) => ({ ...prev, hide_branding: checked }))
+                    }
+                    label={`Hide ${APP_NAME} branding`}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[13px] text-ink block">Free form navigation</span>
+                    <span className="text-[11px] text-ink-muted">
+                      Let respondents browse questions freely and validate on final submit.
+                    </span>
+                  </div>
+                  <Toggle
+                    checked={Boolean(draft.free_navigation)}
+                    onChange={(checked) =>
+                      setDraft((prev) => ({ ...prev, free_navigation: checked }))
+                    }
+                    label="Free form navigation"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[13px] text-ink-muted block">Cookie consent banner</span>
+                    <span className="text-[11px] text-ink-subtle">
+                      Respondent pages do not use third-party tracking cookies.
+                    </span>
+                  </div>
+                  <Toggle
+                    checked={false}
+                    onChange={() => comingSoon("Respondent cookie banner")}
+                    label="Cookie consent banner"
+                  />
+                </div>
               </div>
             </div>
           ) : section === "access" ? (
             <div className="space-y-4">
               <div className="rounded-control border border-[#D4E3F6] bg-[#F5F9FF] px-3.5 py-2.5 flex items-center gap-2.5 text-[13px] text-ink">
                 <Lock className="h-4 w-4 text-[#3E6EA6] shrink-0" />
-                <span>Manage availability via Publish / Unpublish in the top bar.</span>
+                <span>
+                  Republish after saving access settings so live respondent links enforce them.
+                </span>
               </div>
 
-              <div className="space-y-3 pt-1">
-                {[
-                  "Schedule a close date",
-                  "Set a response limit",
-                  "Show custom closed message",
-                ].map((label) => (
-                  <div key={label} className="flex items-center justify-between">
-                    <span className="text-[13px] text-ink-muted">{label}</span>
+              <div className="space-y-4 pt-1">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-ink">Schedule a close date</span>
                     <Toggle
-                      checked={false}
-                      onChange={() => comingSoon(label)}
-                      label={label}
+                      checked={closeDateEnabled}
+                      onChange={(checked) => {
+                        setCloseDateEnabled(checked);
+                        if (checked && !closeDateLocal) {
+                          const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+                          setCloseDateLocal(isoToLocalInput(nextWeek.toISOString()));
+                        }
+                      }}
+                      label="Schedule a close date"
                     />
                   </div>
-                ))}
+                  {closeDateEnabled ? (
+                    <input
+                      type="datetime-local"
+                      value={closeDateLocal}
+                      onChange={(e) => setCloseDateLocal(e.target.value)}
+                      aria-label="Close date and time"
+                      className="w-full h-9 px-3 rounded-control border border-borderSubtle bg-surface text-[13px] text-ink focus:outline-none focus:border-primary/50"
+                    />
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-ink">Set a response limit</span>
+                    <Toggle
+                      checked={limitEnabled}
+                      onChange={(checked) => setLimitEnabled(checked)}
+                      label="Set a response limit"
+                    />
+                  </div>
+                  {limitEnabled ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000000}
+                      value={limitValue}
+                      onChange={(e) => setLimitValue(e.target.value)}
+                      aria-label="Maximum responses"
+                      placeholder="e.g. 100"
+                      className="w-full h-9 px-3 rounded-control border border-borderSubtle bg-surface text-[13px] text-ink focus:outline-none focus:border-primary/50"
+                    />
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] text-ink">Show custom closed message</span>
+                    <Toggle
+                      checked={closedMsgEnabled}
+                      onChange={(checked) => setClosedMsgEnabled(checked)}
+                      label="Show custom closed message"
+                    />
+                  </div>
+                  {closedMsgEnabled ? (
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      value={closedMsgText}
+                      onChange={(e) => setClosedMsgText(e.target.value)}
+                      placeholder="This form is now closed and no longer accepting responses."
+                      aria-label="Custom closed message"
+                      className="w-full p-2.5 rounded-control border border-borderSubtle bg-surface text-[13px] text-ink focus:outline-none focus:border-primary/50"
+                    />
+                  ) : null}
+                </div>
               </div>
             </div>
           ) : (

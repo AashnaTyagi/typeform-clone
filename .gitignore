@@ -2,6 +2,7 @@
 references/
 AGENTS.md
 antigravity-prompt.md
+HANDOFF.md
 .agents/
 
 # Environment & secrets
@@ -35,3 +36,5 @@ Thumbs.db
 *.log
 
 docs/
+
+*.tsbuildinfo

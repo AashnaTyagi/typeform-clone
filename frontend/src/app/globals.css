@@ -1,0 +1,43 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-app: #F7F7F8;
+  --bg-marketing: #FAF9FB;
+  --surface: #FFFFFF;
+  --border-subtle: #EEEDEF;
+  --primary: #3C323E;
+  --primary-hover: #4C414E;
+  --text-main: #2A222B;
+  --accent-lilac: #ECCFFA;
+  --upgrade-green: #177767;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle scrollbar matching calm app UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d7d4d9;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b9b4bc;
+}

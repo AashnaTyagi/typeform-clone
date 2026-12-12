@@ -11,6 +11,7 @@ import {
   MicrosoftMark,
 } from "@/components/auth/AuthShowcasePanel";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
+import { MarketingThemeToggle } from "@/components/theme/ThemeProvider";
 import { ApiError, api } from "@/lib/api";
 import { DEMO_CREDENTIALS, FOOTER_DISCLAIMER } from "@/lib/constants";
 
@@ -125,6 +126,8 @@ export default function LoginPage(): React.ReactElement {
             <span>English</span>
             <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
           </span>
+
+          <MarketingThemeToggle />
         </div>
       </header>
 

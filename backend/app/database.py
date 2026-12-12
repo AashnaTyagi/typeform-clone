@@ -46,6 +46,8 @@ def ensure_sqlite_migrations(eng: Engine) -> None:
         user_cols = [row["name"] for row in conn.execute(text("PRAGMA table_info('users')")).mappings().all()]
         if user_cols and "password_hash" not in user_cols:
             conn.execute(text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''"))
+        if user_cols and "workspace_name" not in user_cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN workspace_name VARCHAR(120)"))
         q_cols = [row["name"] for row in conn.execute(text("PRAGMA table_info('questions')")).mappings().all()]
         if q_cols and "logic" not in q_cols:
             conn.execute(text("ALTER TABLE questions ADD COLUMN logic JSON NOT NULL DEFAULT '[]'"))

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { getInitials, useAuth } from "@/components/auth/AuthProvider";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
+import { HelpModal } from "@/components/dashboard/HelpModal";
 import { CreatorThemeToggle } from "@/components/theme/ThemeProvider";
 import { useToast } from "@/components/ui/ToastProvider";
 import { DEMO_CREATOR } from "@/lib/constants";
@@ -34,11 +35,13 @@ export function DashboardTopBar({
   const { user, logout } = useAuth();
   const { comingSoon } = useToast();
   const [openMenu, setOpenMenu] = useState<"org" | "help" | "avatar" | null>(null);
+  const [helpTopic, setHelpTopic] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const displayName = user?.name ?? DEMO_CREATOR.name;
   const displayEmail = user?.email ?? DEMO_CREATOR.email;
   const displayInitials = getInitials(displayName);
-  const orgLabel = displayEmail.split("@")[0] || DEMO_CREATOR.orgName;
+  const orgLabel =
+    user?.workspace_name?.trim() || displayEmail.split("@")[0] || DEMO_CREATOR.orgName;
   const orgInitial = orgLabel.slice(0, 1).toUpperCase();
 
   useEffect(() => {
@@ -85,16 +88,16 @@ export function DashboardTopBar({
                 Organization
               </p>
               {[
-                { label: "Admin settings", icon: Settings },
-                { label: "Org members", icon: Users },
-                { label: "Plan & billing", icon: Blocks },
+                { label: "Admin settings", icon: Settings, tab: "admin" },
+                { label: "Org members", icon: Users, tab: "members" },
+                { label: "Plan & billing", icon: Blocks, tab: "plan" },
               ].map((item) => (
                 <button
                   key={item.label}
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    comingSoon(item.label);
+                    router.push(`/organization?tab=${item.tab}`);
                   }}
                   className="w-full px-3.5 py-2 text-left text-ink hover:bg-appBg flex items-center gap-2.5"
                 >
@@ -165,7 +168,7 @@ export function DashboardTopBar({
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    comingSoon(item);
+                    setHelpTopic(item);
                   }}
                   className="w-full px-3.5 py-2 text-left text-ink hover:bg-appBg transition-colors"
                 >
@@ -258,6 +261,8 @@ export function DashboardTopBar({
           ) : null}
         </div>
       </div>
+
+      <HelpModal topic={helpTopic} onClose={() => setHelpTopic(null)} />
     </header>
   );
 }

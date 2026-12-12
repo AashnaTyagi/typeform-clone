@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.constants import APP_NAME
 from app.database import Base, SessionLocal, engine, ensure_sqlite_migrations
-from app.routers import auth, forms, health, public, questions, results
+from app.routers import account, auth, forms, health, public, questions, results
 from app.services.seed_service import seed_database_if_empty
 
 
@@ -42,6 +42,7 @@ def create_app() -> FastAPI:
 
     application.include_router(health.router)
     application.include_router(auth.router)
+    application.include_router(account.router)
     application.include_router(forms.router)
     application.include_router(questions.router)
     application.include_router(public.router)

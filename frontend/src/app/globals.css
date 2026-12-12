@@ -99,3 +99,64 @@ body {
 .animate-marquee-reverse:hover {
   animation-play-state: paused;
 }
+
+/* Marketing pages dark mode: only applies under data-creator-theme="dark",
+   so light mode is unchanged. Product mockups opt out via data-keep-light. */
+html[data-creator-theme="dark"] [data-keep-light] {
+  --bg-app: #F7F7F8;
+  --bg-marketing: #FAF9FB;
+  --surface: #FFFFFF;
+  --border-subtle: #EEEDEF;
+  --primary: #3C323E;
+  --primary-hover: #4C414E;
+  --text-main: #2A222B;
+  --text-muted: #6E6770;
+  --text-subtle: #9A939C;
+  --accent-lilac: #ECCFFA;
+  color-scheme: light;
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  :is(.bg-white, .bg-white\/95):not([data-keep-light], [data-keep-light] *) {
+  background-color: var(--surface);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  :is(.bg-\[\#FAF9FB\], .bg-\[\#F7F7F8\], .bg-\[\#FCFBFC\], .bg-\[\#F4F3F6\]):not([data-keep-light], [data-keep-light] *) {
+  background-color: var(--bg-marketing);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  :is(.bg-\[\#EAE8EC\], .bg-\[\#F7EFFB\]):not([data-keep-light], [data-keep-light] *) {
+  background-color: var(--accent-lilac);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  :is(.hover\:bg-\[\#FAF9FB\], .hover\:bg-\[\#F7F7F8\], .hover\:bg-\[\#FAF9FB\]\/60):hover:not([data-keep-light], [data-keep-light] *) {
+  background-color: var(--bg-app);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  :is(.border-\[\#D8D6DA\], .border-\[\#D1CED4\]):not([data-keep-light], [data-keep-light] *) {
+  border-color: var(--border-subtle);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  :is(.border-\[\#2A222B\], .border-\[\#262027\], .hover\:border-\[\#C9C4CC\]:hover):not([data-keep-light], [data-keep-light] *) {
+  border-color: var(--text-muted);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"] .ring-\[\#262027\] {
+  --tw-ring-color: var(--text-muted);
+}
+
+/* Dark primary buttons need contrast against the dark page */
+html[data-creator-theme="dark"][data-site="marketing"]
+  .bg-\[\#262027\].hover\:bg-\[\#3C323E\]:not([data-keep-light] *) {
+  background-color: var(--primary);
+}
+
+html[data-creator-theme="dark"][data-site="marketing"]
+  .bg-\[\#262027\].hover\:bg-\[\#3C323E\]:hover:not([data-keep-light] *) {
+  background-color: var(--primary-hover);
+}

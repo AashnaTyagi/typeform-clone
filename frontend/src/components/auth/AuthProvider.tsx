@@ -11,6 +11,7 @@ interface AuthContextValue {
   loading: boolean;
   applyAuthSession: (session: AuthTokenResponse) => void;
   refreshUser: () => Promise<AuthUser | null>;
+  updateUser: (next: AuthUser) => void;
   logout: () => void;
 }
 
@@ -86,6 +87,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     });
   }, []);
 
+  const updateUser = useCallback((next: AuthUser) => {
+    setUser(next);
+  }, []);
+
   const logout = useCallback(() => {
     setStoredToken(null);
     setUser(null);
@@ -93,8 +98,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, applyAuthSession, refreshUser, logout }),
-    [user, loading, applyAuthSession, refreshUser, logout]
+    () => ({ user, loading, applyAuthSession, refreshUser, updateUser, logout }),
+    [user, loading, applyAuthSession, refreshUser, updateUser, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,6 +1,8 @@
-import { API_BASE_URL } from "@/lib/constants";
+import { API_BASE_URL, AUTH_TOKEN_STORAGE_KEY } from "@/lib/constants";
 import type {
   AnswerItemInput,
+  AuthTokenResponse,
+  AuthUser,
   FormDetail,
   FormListItem,
   FormSettingsConfig,
@@ -36,11 +38,46 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options?: { auth?: boolean }
+): Promise<T> {
+  const sendAuth = options?.auth !== false;
+  const token = sendAuth ? getStoredToken() : null;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...headers,
       ...(init?.headers ?? {}),
     },
   });
@@ -60,6 +97,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && sendAuth && token) {
+      setStoredToken(null);
+    }
+
     let message = `Request failed (${response.status})`;
     let fieldErrors: Record<string, string> = {};
 
@@ -67,6 +108,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       const detail = (parsed as { detail: unknown }).detail;
       if (typeof detail === "string") {
         message = detail;
+      } else if (Array.isArray(detail) && detail.length > 0) {
+        const first = detail[0] as { msg?: string };
+        if (first?.msg) message = first.msg;
       } else if (detail && typeof detail === "object") {
         const obj = detail as ApiErrorDetail;
         if (obj.message) message = obj.message;
@@ -114,6 +158,31 @@ export interface UpdateQuestionPayload {
 }
 
 export const api = {
+  auth: {
+    signup(payload: { name?: string; email: string; password: string }): Promise<AuthTokenResponse> {
+      return request<AuthTokenResponse>(
+        "/auth/signup",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        { auth: false }
+      );
+    },
+    login(payload: { email: string; password: string }): Promise<AuthTokenResponse> {
+      return request<AuthTokenResponse>(
+        "/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+        { auth: false }
+      );
+    },
+    me(): Promise<AuthUser> {
+      return request<AuthUser>("/auth/me");
+    },
+  },
   forms: {
     list(params?: ListFormsParams): Promise<FormListItem[]> {
       const query = new URLSearchParams();
@@ -192,18 +261,28 @@ export const api = {
   },
   publicForms: {
     get(slug: string): Promise<PublicForm> {
-      return request<PublicForm>(`/public/forms/${encodeURIComponent(slug)}`);
+      return request<PublicForm>(
+        `/public/forms/${encodeURIComponent(slug)}`,
+        undefined,
+        { auth: false }
+      );
     },
     recordView(slug: string): Promise<{ views: number }> {
-      return request<{ views: number }>(`/public/forms/${encodeURIComponent(slug)}/view`, {
-        method: "POST",
-      });
+      return request<{ views: number }>(
+        `/public/forms/${encodeURIComponent(slug)}/view`,
+        { method: "POST" },
+        { auth: false }
+      );
     },
     startResponse(slug: string, answers: AnswerItemInput[]): Promise<StartResponseOut> {
-      return request<StartResponseOut>(`/public/forms/${encodeURIComponent(slug)}/responses`, {
-        method: "POST",
-        body: JSON.stringify({ answers }),
-      });
+      return request<StartResponseOut>(
+        `/public/forms/${encodeURIComponent(slug)}/responses`,
+        {
+          method: "POST",
+          body: JSON.stringify({ answers }),
+        },
+        { auth: false }
+      );
     },
     saveAnswers(
       responseId: string,
@@ -214,7 +293,8 @@ export const api = {
         {
           method: "PATCH",
           body: JSON.stringify({ answers }),
-        }
+        },
+        { auth: false }
       );
     },
     submit(responseId: string, answers: AnswerItemInput[] = []): Promise<SubmitResponseOut> {
@@ -223,7 +303,8 @@ export const api = {
         {
           method: "POST",
           body: JSON.stringify({ answers }),
-        }
+        },
+        { auth: false }
       );
     },
   },
@@ -249,8 +330,26 @@ export const api = {
         `/forms/${encodeURIComponent(formId)}/results/responses/${encodeURIComponent(responseId)}`
       );
     },
-    exportCsvUrl(formId: string): string {
-      return `${API_BASE_URL}/forms/${encodeURIComponent(formId)}/results/export.csv`;
+    async downloadCsv(formId: string, slug: string): Promise<void> {
+      const token = getStoredToken();
+      const response = await fetch(
+        `${API_BASE_URL}/forms/${encodeURIComponent(formId)}/results/export.csv`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+      if (!response.ok) {
+        throw new ApiError(response.status, "Could not export CSV.");
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${slug || "form"}-responses.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
     },
   },
 };

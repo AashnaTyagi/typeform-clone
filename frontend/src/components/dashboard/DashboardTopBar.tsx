@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Blocks,
   ChevronDown,
@@ -12,6 +13,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { getInitials, useAuth } from "@/components/auth/AuthProvider";
 import { TypeFormLogo } from "@/components/brand/TypeFormLogo";
 import { useToast } from "@/components/ui/ToastProvider";
 import { DEMO_CREATOR } from "@/lib/constants";
@@ -27,9 +29,16 @@ export function DashboardTopBar({
   onOpenBrandKit,
   onOpenInvite,
 }: DashboardTopBarProps): React.ReactElement {
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const { comingSoon } = useToast();
   const [openMenu, setOpenMenu] = useState<"org" | "help" | "avatar" | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const displayName = user?.name ?? DEMO_CREATOR.name;
+  const displayEmail = user?.email ?? DEMO_CREATOR.email;
+  const displayInitials = getInitials(displayName);
+  const orgLabel = displayEmail.split("@")[0] || DEMO_CREATOR.orgName;
+  const orgInitial = orgLabel.slice(0, 1).toUpperCase();
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -63,9 +72,9 @@ export function DashboardTopBar({
             className="inline-flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-appBg transition-colors text-[13px] font-medium text-ink"
           >
             <span className="h-6 w-6 rounded-[6px] bg-[#3E6EA6] text-white text-[12px] font-semibold inline-flex items-center justify-center">
-              D
+              {orgInitial}
             </span>
-            <span className="hidden sm:inline">{DEMO_CREATOR.orgName}</span>
+            <span className="hidden sm:inline">{orgLabel}</span>
             <ChevronDown className="h-3.5 w-3.5 text-ink-muted" />
           </button>
 
@@ -98,11 +107,11 @@ export function DashboardTopBar({
               </p>
               <div className="px-3.5 py-2 flex items-center gap-2.5">
                 <span className="h-7 w-7 rounded-[6px] bg-[#3E6EA6] text-white text-[12px] font-semibold inline-flex items-center justify-center shrink-0">
-                  D
+                  {orgInitial}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-medium text-ink truncate">{DEMO_CREATOR.orgName}</span>
+                    <span className="font-medium text-ink truncate">{orgLabel}</span>
                     <span className="text-[10px] rounded-full border border-borderSubtle px-1.5 py-0.5 text-ink-muted">
                       Owner
                     </span>
@@ -169,20 +178,21 @@ export function DashboardTopBar({
             type="button"
             onClick={() => setOpenMenu((m) => (m === "avatar" ? null : "avatar"))}
             aria-label="Creator account menu"
-            className="h-8 w-8 rounded-full bg-[#C7DDF6] text-[#223957] text-[12px] font-semibold inline-flex items-center justify-center hover:ring-2 hover:ring-primary/20 transition-all"
+            className="h-8 px-2 rounded-full bg-[#C7DDF6] text-[#223957] text-[12px] font-semibold inline-flex items-center gap-1.5 hover:ring-2 hover:ring-primary/20 transition-all"
           >
-            {DEMO_CREATOR.initials}
+            <span>{displayInitials}</span>
+            <span className="hidden sm:inline max-w-[110px] truncate">{displayName}</span>
           </button>
 
           {openMenu === "avatar" ? (
             <div className="absolute right-0 mt-1.5 w-60 rounded-card border border-borderSubtle bg-surface shadow-popover py-2 z-40 text-[13px]">
               <div className="px-3.5 py-2 flex items-center gap-2.5 border-b border-borderSubtle">
                 <span className="h-8 w-8 rounded-full bg-[#C7DDF6] text-[#223957] text-[12px] font-semibold inline-flex items-center justify-center shrink-0">
-                  {DEMO_CREATOR.initials}
+                  {displayInitials}
                 </span>
                 <div className="min-w-0">
-                  <p className="font-semibold text-ink truncate">{DEMO_CREATOR.name}</p>
-                  <p className="text-[12px] text-ink-muted truncate">{DEMO_CREATOR.email}</p>
+                  <p className="font-semibold text-ink truncate">{displayName}</p>
+                  <p className="text-[12px] text-ink-muted truncate">{displayEmail}</p>
                 </div>
               </div>
 
@@ -228,14 +238,18 @@ export function DashboardTopBar({
                 >
                   Homepage
                 </Link>
-                <Link
-                  href="/login"
-                  onClick={() => setOpenMenu(null)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    logout();
+                    router.push("/login");
+                  }}
                   className="flex w-full px-3.5 py-2 text-left text-red-700 hover:bg-appBg items-center gap-2"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Log out
-                </Link>
+                </button>
               </div>
             </div>
           ) : null}

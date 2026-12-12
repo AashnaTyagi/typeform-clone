@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, RefreshCw } from "lucide-react";
+import { useRequireAuth } from "@/components/auth/AuthProvider";
 import {
   DashboardSidebar,
   DashboardTabs,
@@ -28,6 +29,7 @@ import type { FormListItem, QuestionType } from "@/lib/types";
 
 export default function WorkspacePage(): React.ReactElement {
   const router = useRouter();
+  const { checking } = useRequireAuth();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<DashboardTab>("forms");
@@ -92,8 +94,9 @@ export default function WorkspacePage(): React.ReactElement {
   );
 
   useEffect(() => {
+    if (checking) return;
     void fetchForms();
-  }, [fetchForms]);
+  }, [checking, fetchForms]);
 
   const handleCreateForm = async (
     starterType?: QuestionType,
@@ -199,6 +202,14 @@ export default function WorkspacePage(): React.ReactElement {
     }
   };
 
+  if (checking) {
+    return (
+      <div className="min-h-screen bg-appBg flex items-center justify-center text-[13px] text-ink-muted">
+        Checking session...
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-appBg text-ink">
       <DashboardTopBar
@@ -268,7 +279,7 @@ export default function WorkspacePage(): React.ReactElement {
           </>
         ) : (
           <main className="flex-1 min-w-0 flex">
-            <PlaceholderTabContent tab={activeTab} />
+            <PlaceholderTabContent tab={activeTab} forms={forms} />
           </main>
         )}
       </div>

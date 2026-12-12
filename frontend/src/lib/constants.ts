@@ -2,6 +2,13 @@ export const APP_NAME = "TypeForm";
 
 export const FOOTER_DISCLAIMER = "Student assignment project. Not affiliated with Typeform.";
 
+export const AUTH_TOKEN_STORAGE_KEY = "typeform_access_token";
+
+export const DEMO_CREDENTIALS = {
+  email: "creator@example.com",
+  password: "demo1234",
+} as const;
+
 export const DEMO_CREATOR = {
   name: "Demo Creator",
   initials: "DC",

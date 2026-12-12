@@ -1,3 +1,16 @@
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  created_at: string;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+  user: AuthUser;
+}
+
 export type QuestionType =
   | "short_text"
   | "long_text"
@@ -40,6 +53,11 @@ export interface FormSettingsConfig {
   show_navigation_arrows: boolean;
   show_question_number: boolean;
   confirm_button_text: string;
+  hide_branding?: boolean;
+  free_navigation?: boolean;
+  closes_at?: string | null;
+  max_responses?: number | null;
+  closed_message?: string | null;
 }
 
 export interface QuestionOption {

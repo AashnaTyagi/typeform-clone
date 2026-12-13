@@ -23,6 +23,14 @@ On the login page, click **Continue as demo account** (or sign in with `creator@
 
 > **Free hosting notice.** The backend runs on Render's free plan. It goes to sleep when idle, so the first request can take around a minute to wake it. Its storage is temporary: when the service restarts or redeploys, the database is reset and the demo data is created again. Anything you create in the live demo is not kept permanently.
 
+## Highlights
+
+- **Complete creator-to-respondent loop:** build a form, publish it at a shareable link, collect answers, then analyse and export them.
+- **Server-authoritative validation:** every answer is re-validated on the backend, and the branching path is traced again before a submission is accepted.
+- **Safe publishing:** respondents see a frozen snapshot, so editing a draft never breaks a live form.
+- **Analytics built in:** views, starts, submissions, completion rate, a conversion funnel and a per-question drop-off chart.
+- **Tested end to end:** 55 automated tests across the API, branching logic and the respondent flow.
+
 ## Contents
 
 - [Features](#features)
@@ -35,6 +43,7 @@ On the login page, click **Continue as demo account** (or sign in with `creator@
 - [Deployment](#deployment)
 - [Design decisions](#design-decisions)
 - [Assumptions and limitations](#assumptions-and-limitations)
+- [Future improvements](#future-improvements)
 
 ## Features
 
@@ -71,7 +80,8 @@ On the login page, click **Continue as demo account** (or sign in with `creator@
 - Forms list with status, response count and completion rate; search, sort, list and grid views; create, rename, duplicate, publish and delete.
 - Email and password accounts (bcrypt, JWT), with per-user data isolation.
 - Organization page with workspace rename, members and plan usage.
-- Landing, pricing, login and signup pages with light and dark mode.
+- Public landing page with mega-menu navigation, scroll-reveal sections, an integrations carousel and a full footer.
+- Pricing, login and signup pages, each with a light and dark theme toggle. The landing page itself always stays light, like the reference.
 
 ## Tech stack
 
@@ -113,6 +123,7 @@ typeform-clone/
 │   │   ├── app/         Routes: /, /login, /signup, /pricing, /workspace, /organization, /forms/[id]/*, /to/[slug]
 │   │   ├── components/  builder, respondent, results, dashboard, marketing and shared UI
 │   │   └── lib/         API client, question registry, branching logic, respondent rules
+│   ├── public/          Marketing images and icons
 │   └── scripts/         Test runner helper
 ├── render.yaml          Render configuration
 └── README.md
@@ -205,6 +216,8 @@ python -m venv .venv
 
 # Windows PowerShell
 .\.venv\Scripts\Activate.ps1
+# Windows Command Prompt
+# .venv\Scripts\activate
 # macOS or Linux
 # source .venv/bin/activate
 
@@ -312,11 +325,19 @@ A [`render.yaml`](./render.yaml) with these settings is included for Render Blue
 - A single demo creator is seeded on first start. Email and password sign-up also works, and each account sees only its own forms.
 - Google and Microsoft sign-in buttons are visible but show a "not available" message.
 - Integrations, webhooks, team sharing and invites, payment questions and the workspace Contacts, Automations and Pages tabs are placeholders.
-- The Free-plan response limit is shown for information and is not enforced.
+- The Free plan shows a limit of 35 responses a month (`FREE_PLAN_RESPONSE_LIMIT` in the backend and `monthlyLimit` in `frontend/src/lib/constants.ts`). It is shown for information and is not enforced. Per-form response limits and close dates are enforced.
 - The rate limiter keeps its counters in memory for one process. That suits a single instance but is not shared across several.
 - The sign-in token is stored in `localStorage`. An httpOnly cookie would be stronger against script injection.
 - The pricing page is a visual preview with no checkout.
 - The look and feel follows Typeform closely but is not pixel-identical.
+
+## Future improvements
+
+- Move from SQLite to PostgreSQL with persistent file storage, so data survives restarts and redeploys.
+- Replace the `localStorage` token with an httpOnly cookie, and add real Google and Microsoft sign-in.
+- Share rate-limit counters across instances with Redis.
+- Enforce plan limits and add team sharing, webhooks and integrations.
+- Add end-to-end browser tests for the builder and the respondent flow.
 
 ---
 

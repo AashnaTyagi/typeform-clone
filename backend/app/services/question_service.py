@@ -328,6 +328,9 @@ def update_question(
         question.logic = validate_logic_rules(payload.logic, question.id, pos_map)
 
     db.commit()
+    # The session keeps already-loaded collections after commit, so force a reload
+    # of options; otherwise added or removed choices are missing from the response.
+    db.expire(question, ["options"])
     return _serialize_question(_get_active_question_or_404(db, form_id, question.id))
 
 

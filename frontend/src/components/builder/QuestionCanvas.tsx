@@ -28,6 +28,65 @@ interface QuestionCanvasProps {
 
 const OPTION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+interface AutoGrowTextProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  ariaLabel: string;
+  className?: string;
+}
+
+/** Single-paragraph text field that wraps and grows with its content (no clipping). */
+function AutoGrowText({
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+  className,
+}: AutoGrowTextProps): React.ReactElement {
+  const ref = React.useRef<HTMLTextAreaElement>(null);
+
+  const resize = React.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+
+  React.useLayoutEffect(() => {
+    resize();
+  }, [value, resize]);
+
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let lastWidth = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== lastWidth) {
+        lastWidth = el.clientWidth;
+        resize();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [resize]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.preventDefault();
+      }}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      className={`resize-none overflow-hidden break-words ${className ?? ""}`}
+    />
+  );
+}
+
 export function QuestionCanvas({
   form,
   selectedBlock,
@@ -47,7 +106,7 @@ export function QuestionCanvas({
 
   const frameClass =
     previewDevice === "mobile"
-      ? "w-[360px] max-w-full min-h-[560px] rounded-[28px] border-[6px] border-[#2A222B] shadow-popover px-6 py-10"
+      ? "w-[360px] max-w-full min-h-[560px] rounded-[28px] border-[6px] border-[#2A222B] shadow-popover px-5 py-8"
       : "w-full max-w-[820px] min-h-[480px] rounded-card border border-borderSubtle shadow-card px-8 py-12 sm:px-16 sm:py-16";
 
   const canvasStyle: React.CSSProperties = {
@@ -149,6 +208,7 @@ export function QuestionCanvas({
             showQuestionNumber={settings.show_question_number}
             confirmButtonText={settings.confirm_button_text}
             theme={theme}
+            isMobile={previewDevice === "mobile"}
             onUpdateQuestion={onUpdateQuestion}
           />
         ) : (
@@ -173,6 +233,7 @@ interface QuestionEditorSurfaceProps {
   showQuestionNumber: boolean;
   confirmButtonText: string;
   theme: FormDetail["theme"];
+  isMobile: boolean;
   onUpdateQuestion: (
     questionId: string,
     patch: { title?: string; description?: string | null; options?: QuestionOption[] }
@@ -185,6 +246,7 @@ function QuestionEditorSurface({
   showQuestionNumber,
   confirmButtonText,
   theme,
+  isMobile,
   onUpdateQuestion,
 }: QuestionEditorSurfaceProps): React.ReactElement {
   const showDescription = question.settings.show_description !== false;
@@ -233,13 +295,14 @@ function QuestionEditorSurface({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-1">
-            <input
-              type="text"
+            <AutoGrowText
               value={question.title}
-              onChange={(e) => onUpdateQuestion(question.id, { title: e.target.value })}
+              onChange={(value) => onUpdateQuestion(question.id, { title: value })}
               placeholder="Type your question here..."
-              aria-label="Question title"
-              className="w-full bg-transparent text-[20px] sm:text-[24px] font-medium leading-snug focus:outline-none border-b border-transparent focus:border-current/25 pb-0.5"
+              ariaLabel="Question title"
+              className={`w-full min-w-0 bg-transparent font-medium leading-snug focus:outline-none border-b border-transparent focus:border-current/25 pb-0.5 ${
+                isMobile ? "text-[20px]" : "text-[20px] sm:text-[24px]"
+              }`}
             />
             {question.required ? (
               <span
@@ -253,22 +316,21 @@ function QuestionEditorSurface({
           </div>
 
           {showDescription ? (
-            <input
-              type="text"
+            <AutoGrowText
               value={question.description ?? ""}
-              onChange={(e) =>
-                onUpdateQuestion(question.id, { description: e.target.value || null })
+              onChange={(value) =>
+                onUpdateQuestion(question.id, { description: value || null })
               }
               placeholder="Description (optional)"
-              aria-label="Question description"
-              className="mt-1.5 w-full bg-transparent text-[14px] italic opacity-65 placeholder:opacity-70 focus:outline-none border-b border-transparent focus:border-current/20"
+              ariaLabel="Question description"
+              className="mt-1.5 w-full min-w-0 bg-transparent text-[14px] italic opacity-65 placeholder:opacity-70 focus:outline-none border-b border-transparent focus:border-current/20"
             />
           ) : null}
         </div>
       </div>
 
       {/* Type-Specific Live Preview / Inline Editor */}
-      <div className={showQuestionNumber ? "pl-7" : ""}>
+      <div className={showQuestionNumber ? (isMobile ? "pl-0" : "pl-7") : ""}>
         {(question.type === "short_text" ||
           question.type === "email" ||
           question.type === "number") && (

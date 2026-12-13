@@ -76,8 +76,9 @@ export function CreatorThemeProvider({
     if (!hydrated) return;
     const root = document.documentElement;
     if (isMarketingRoute(pathname)) {
-      // The public site has no theme toggle and is always light, like the reference.
-      root.dataset.creatorTheme = "light";
+      // The landing page has no theme toggle and is always light, like the reference.
+      // Pricing, login and signup have a toggle, so they follow the saved preference.
+      root.dataset.creatorTheme = pathname === "/" ? "light" : resolved;
     } else if (isCreatorRoute(pathname)) {
       root.dataset.creatorTheme = resolved;
     } else {

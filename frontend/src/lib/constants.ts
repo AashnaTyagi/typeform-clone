@@ -17,7 +17,7 @@ export const DEMO_CREATOR = {
   email: "creator@example.com",
   workspaceName: "My workspace",
   orgName: "demo.workspace",
-  monthlyLimit: 10,
+  monthlyLimit: 35,
 } as const;
 
 export const API_BASE_URL =

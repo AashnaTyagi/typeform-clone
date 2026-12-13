@@ -10,7 +10,7 @@ DEFAULT_USER_EMAIL = "creator@example.com"
 DEFAULT_USER_DEMO_PASSWORD = "demo1234"
 
 FREE_PLAN_NAME = "Free"
-FREE_PLAN_RESPONSE_LIMIT = 10
+FREE_PLAN_RESPONSE_LIMIT = 35
 
 QUESTION_TYPE_REGISTRY: dict[str, dict[str, Any]] = {
     "short_text": {

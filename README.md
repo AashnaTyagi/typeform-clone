@@ -31,10 +31,41 @@ On the login page, click **Continue as demo account** (or sign in with `creator@
 - **Analytics built in:** views, starts, submissions, completion rate, a conversion funnel and a per-question drop-off chart.
 - **Tested end to end:** 55 automated tests across the API, branching logic and the respondent flow.
 
+## Assignment coverage
+
+How each requirement of the brief is met, and where to find it.
+
+| Requirement | Status | Where |
+| --- | --- | --- |
+| Form builder: title, ordered questions, add, edit, delete, drag-and-drop reorder | Done | `/forms/[id]/create`, `PagesSidebar.tsx` (`@dnd-kit`) |
+| Question types: short text, long text, multiple choice, dropdown, email, number, yes/no, rating | Done, plus file upload | `frontend/src/lib/question-registry.ts` |
+| Per-question settings: required toggle, description | Done | Builder inspector |
+| Live preview | Done, desktop and phone | `BuilderPreviewModal.tsx` |
+| Form management: list with status and response count, create, rename, duplicate, delete | Done | `/workspace` |
+| Publish and unpublish with a shareable public link | Done | `/forms/[id]/share` |
+| Respondent flow: full-screen, one question at a time, animated transitions | Done | `/to/[slug]`, `RespondentFlow.tsx` |
+| Keyboard navigation and progress indicator | Done | `Enter`, arrow keys, letter and number shortcuts, progress bar |
+| Client and server validation | Done | `lib/respondent.ts` and `services/validation.py` |
+| No login to fill a published form | Done | Public routes under `/api/public` |
+| Responses table, single-response view, summary statistics | Done | `/forms/[id]/results` |
+| Typeform-style modals, inline editing and toasts | Done | `components/ui`, `components/builder` |
+| Settings placeholders for theme and thank-you screen | Done, fully working | Builder design panel and form settings |
+| Seed data: published forms with responses | Done | 2 published forms with 16 responses each, plus 1 draft |
+| Database design | Done | See [Database schema](#database-schema) |
+| README with setup, stack, architecture, schema, API and assumptions | Done | This document |
+| Bonus: logic jumps and branching | Done | `services/logic.py`, `lib/logic.ts` |
+| Bonus: custom themes (colours and fonts) | Done | Builder Design tab |
+| Bonus: CSV export | Done | `GET /api/forms/{id}/results/export.csv` |
+| Bonus: partial responses and completion rate | Done | Results performance tab |
+| Bonus: file-upload question | Done | `services/upload_service.py` |
+| Bonus: dark mode | Done | Creator app, plus the pricing, login and signup pages |
+| Placeholders allowed by the brief: integrations, webhooks, team sharing, payments | Placeholders | See [Assumptions and limitations](#assumptions-and-limitations) |
+
 ## Contents
 
 - [Features](#features)
 - [Tech stack](#tech-stack)
+- [Assignment coverage](#assignment-coverage)
 - [Architecture overview](#architecture-overview)
 - [Database schema](#database-schema)
 - [API overview](#api-overview)

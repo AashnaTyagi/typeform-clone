@@ -30,8 +30,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
-        serif: ["var(--font-newsreader)", "Georgia", "serif"],
+        sans: ["var(--font-lausanne)", "Arial", "sans-serif"],
+        serif: ["var(--font-tobias)", "Times New Roman", "serif"],
       },
       borderRadius: {
         control: "8px",

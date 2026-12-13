@@ -40,64 +40,30 @@ html[data-creator-theme="dark"] {
 body {
   background-color: var(--bg-app);
   color: var(--text-main);
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-lausanne), Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Subtle scrollbar matching calm app UI */
-::-webkit-scrollbar {
+/* Subtle scrollbars for inner scroll areas. The page scrollbar is left native so it
+   overlays the content instead of reserving a strip beside full-width bands. */
+body *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-::-webkit-scrollbar-track {
+body *::-webkit-scrollbar-track {
   background: transparent;
 }
 
-::-webkit-scrollbar-thumb {
+body *::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
+body *::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
-}
-
-@keyframes marquee-scroll {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-@keyframes marquee-scroll-reverse {
-  0% {
-    transform: translateX(-50%);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
-.animate-marquee {
-  display: flex;
-  width: max-content;
-  animation: marquee-scroll 32s linear infinite;
-}
-
-.animate-marquee-reverse {
-  display: flex;
-  width: max-content;
-  animation: marquee-scroll-reverse 36s linear infinite;
-}
-
-.animate-marquee:hover,
-.animate-marquee-reverse:hover {
-  animation-play-state: paused;
 }
 
 /* Marketing pages dark mode: only applies under data-creator-theme="dark",
@@ -159,4 +125,287 @@ html[data-creator-theme="dark"][data-site="marketing"]
 html[data-creator-theme="dark"][data-site="marketing"]
   .bg-\[\#262027\].hover\:bg-\[\#3C323E\]:hover:not([data-keep-light] *) {
   background-color: var(--primary-hover);
+}
+
+/* ------------------------------------------------------------------
+   Hero laptop — 3D device mockup used on the marketing home page.
+   Kept in CSS (not utilities) because it needs perspective, layered
+   gradients and a clip-path trapezoid for the base deck.
+   ------------------------------------------------------------------ */
+
+.tf-laptop {
+  perspective: 2000px;
+  perspective-origin: 50% 18%;
+}
+
+.tf-laptop__stage {
+  transform-style: preserve-3d;
+  transform: rotateX(2.4deg);
+}
+
+/* Lid: the dark bezel wrapping the display */
+.tf-laptop__lid {
+  position: relative;
+  padding: 11px 11px 13px;
+  border-radius: 26px 26px 5px 5px;
+  background: linear-gradient(
+    168deg,
+    #5d5566 0%,
+    #3d3543 14%,
+    #352e3b 68%,
+    #2a232f 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08),
+    inset -1px 0 0 rgba(255, 255, 255, 0.08),
+    0 30px 60px -26px rgba(26, 20, 30, 0.5);
+}
+
+/* Camera strip at the top of the bezel */
+.tf-laptop__notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 124px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, #2c2632 0%, #211c27 100%);
+}
+
+.tf-laptop__screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px 17px 3px 3px;
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(26, 20, 30, 0.22);
+  /* Everything on the display is sized in em so the whole UI scales with the
+     device instead of breaking up at narrow viewports. 1em = 20px at the
+     1360px design width. */
+  container-type: inline-size;
+}
+
+.tf-laptop__ui {
+  font-size: 1.47cqw;
+}
+
+/* Glass: a diagonal sheen plus the darkening where the display meets the deck */
+.tf-laptop__glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      194deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0) 30%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(42, 34, 43, 0.12) 0%,
+      rgba(42, 34, 43, 0) 14%
+    );
+}
+
+/* Base deck: wider than the lid, tapering slightly for depth */
+.tf-laptop__base {
+  position: relative;
+  height: 17px;
+  margin: 0 -8.4%;
+  border-radius: 2px 2px 8px 8px;
+  background: linear-gradient(
+    180deg,
+    #4e4654 0%,
+    #3b3441 40%,
+    #272230 100%
+  );
+  clip-path: polygon(1.1% 0, 98.9% 0, 100% 100%, 0 100%);
+  box-shadow: 0 24px 36px -22px rgba(26, 20, 30, 0.55);
+}
+
+/* Shallow cut-out at the front edge of the deck */
+.tf-laptop__hinge {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 15%;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 0 0 6px 6px;
+  background: #221d27;
+}
+
+/* Contact shadow on the surface the laptop sits on */
+.tf-laptop__shadow {
+  margin: 0 4%;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 0%,
+    rgba(42, 34, 43, 0.22) 0%,
+    rgba(42, 34, 43, 0) 70%
+  );
+}
+
+/* Ask Ty launcher and bubble entrance, copied from the reference widget
+   (Qualified Messenger on typeform.com): circle scales in at the right end,
+   slides left while the pill background grows, then the label fades in. */
+@keyframes tf-launcherEntranceSlide {
+  0% { opacity: 0; transform: translateX(calc(100% - var(--tf-launcher-size))) scale(0.8); transform-origin: calc(var(--tf-launcher-size) / 2) 50%; }
+  50% { opacity: 1; transform: translateX(calc(100% - var(--tf-launcher-size))) scale(1); transform-origin: calc(var(--tf-launcher-size) / 2) 50%; }
+  100% { opacity: 1; transform: translateX(0) scale(1); transform-origin: calc(var(--tf-launcher-size) / 2) 50%; }
+}
+@keyframes tf-launcherChromeHidden {
+  0%, 100% { background: transparent; border-color: transparent; box-shadow: none; }
+}
+@keyframes tf-launcherPillGrow {
+  0% { opacity: 1; clip-path: inset(0 calc(100% - var(--tf-launcher-size)) 0 0 round calc(var(--tf-launcher-size) / 2)); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0 round calc(var(--tf-launcher-size) / 2)); }
+}
+@keyframes tf-fadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes tf-bubblePop {
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.ask-ty-launcher {
+  --tf-launcher-size: 48px;
+  position: relative;
+  isolation: isolate;
+  direction: ltr;
+  animation: tf-launcherEntranceSlide 400ms ease, tf-launcherChromeHidden 400ms;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ask-ty-launcher::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: #2a222b;
+  opacity: 0;
+  animation: tf-launcherPillGrow 200ms ease 200ms backwards;
+}
+.ask-ty-launcher:hover {
+  transform: scale(1.08);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
+}
+.ask-ty-label {
+  animation: tf-fadeIn 200ms ease 400ms backwards;
+}
+.ask-ty-bubble {
+  animation: tf-bubblePop 0.3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-ty-launcher, .ask-ty-launcher::before, .ask-ty-bubble {
+    animation: none;
+  }
+  .ask-ty-label {
+    animation: tf-fadeIn 200ms ease;
+  }
+}
+
+/* Feature images: scroll-into-view entrance (reference Webflow interaction). */
+.tf-reveal {
+  opacity: 0;
+  transform: translate3d(0, 3rem, 0);
+}
+.tf-reveal.is-shown {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 800ms cubic-bezier(0.25, 1, 0.5, 1) 250ms,
+    opacity 400ms ease 250ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-reveal,
+  .tf-reveal.is-shown {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Integrations carousel, from the reference: two rows drifting in opposite
+   directions (~15px/s), both pause while the pointer is over the carousel;
+   a hovered card fills with the brand colour and swaps to the light logo. */
+@keyframes tf-int-marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes tf-int-marquee-reverse {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+}
+.tf-int-track {
+  display: flex;
+  width: max-content;
+  animation: tf-int-marquee 127s linear infinite;
+}
+.tf-int-track.is-reverse {
+  animation-name: tf-int-marquee-reverse;
+}
+.tf-int-carousel:hover .tf-int-track {
+  animation-play-state: paused;
+}
+.tf-int-item {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12.5rem;
+  height: 5rem;
+  padding: 1rem 2rem;
+  border-radius: 1.5rem;
+  background-color: #f5f3f6;
+  transition: border-radius 0.3s ease-out;
+}
+.tf-int-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.tf-int-logo {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 85%;
+  height: auto;
+  max-height: 1.8875rem;
+  object-fit: contain;
+}
+.tf-int-logo.is-hover {
+  display: none;
+}
+@media (min-width: 992px) {
+  .tf-int-item:hover {
+    background-color: #fff;
+  }
+  .tf-int-item:hover .tf-int-bg {
+    opacity: 1;
+  }
+  .tf-int-item:hover .tf-int-logo {
+    display: none;
+  }
+  .tf-int-item:hover .tf-int-logo.is-hover {
+    display: block;
+  }
+}
+@media (max-width: 767px) {
+  .tf-int-track {
+    animation-duration: 42s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-int-track {
+    animation: none;
+  }
 }

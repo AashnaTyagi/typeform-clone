@@ -137,13 +137,14 @@ export function QuestionCanvas({
               </div>
             ) : null}
 
-            <input
-              type="text"
+            <AutoGrowText
               value={welcome_screen.title}
-              onChange={(e) => onUpdateWelcome({ title: e.target.value })}
+              onChange={(value) => onUpdateWelcome({ title: value })}
               placeholder="Welcome title..."
-              aria-label="Welcome screen title"
-              className="w-full bg-transparent text-center text-[26px] sm:text-[32px] font-semibold tracking-tight focus:outline-none border-b border-transparent focus:border-current/25 pb-1"
+              ariaLabel="Welcome screen title"
+              className={`w-full bg-transparent text-center font-semibold tracking-tight focus:outline-none border-b border-transparent focus:border-current/25 pb-1 ${
+                previewDevice === "mobile" ? "text-[26px]" : "text-[26px] sm:text-[32px]"
+              }`}
             />
 
             <textarea
@@ -169,13 +170,14 @@ export function QuestionCanvas({
           </div>
         ) : selectedBlock.kind === "ending" ? (
           <div className="max-w-lg mx-auto w-full text-center space-y-5">
-            <input
-              type="text"
+            <AutoGrowText
               value={thankyou.title}
-              onChange={(e) => onUpdateThankYou({ title: e.target.value })}
+              onChange={(value) => onUpdateThankYou({ title: value })}
               placeholder="Thank you title..."
-              aria-label="Thank you screen title"
-              className="w-full bg-transparent text-center text-[26px] sm:text-[32px] font-semibold tracking-tight focus:outline-none border-b border-transparent focus:border-current/25 pb-1"
+              ariaLabel="Thank you screen title"
+              className={`w-full bg-transparent text-center font-semibold tracking-tight focus:outline-none border-b border-transparent focus:border-current/25 pb-1 ${
+                previewDevice === "mobile" ? "text-[26px]" : "text-[26px] sm:text-[32px]"
+              }`}
             />
 
             <textarea
